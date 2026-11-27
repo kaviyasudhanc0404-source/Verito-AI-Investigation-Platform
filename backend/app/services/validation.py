@@ -52,12 +52,13 @@ def validate_findings(case: Case, observations: list[Observation], document_fact
     accepted: list[dict] = []
     rejected: list[dict] = []
     seen: dict[str, dict] = {}
+    index = _SourceIndex(case)
     for candidate in [*map(_from_observation, observations), *(_from_statement(case, f) for f in document_facts)]:
         key = re.sub(r"\W+", " ", candidate["title"].casefold()).strip()
         if key in seen:                                   # duplicate wording → one finding, all citations
             seen[key]["refs"] = sorted(set(seen[key]["refs"]) | set(candidate["refs"]))
             continue
-        problems = _problems(case, candidate)
+        problems = _problems(case, candidate, index)
         if problems:
             rejected.append({"id": candidate["id"], "title": candidate["title"], "reasons": problems})
             continue
@@ -87,21 +88,52 @@ def _from_statement(case: Case, fact: dict) -> dict:
     }
 
 
-def _problems(case: Case, finding: dict) -> list[str]:
+class _SourceIndex:
+    """Per-file values used by the checks, computed once per validation run (files can be megabytes, and
+    every finding re-checks the files it cites)."""
+
+    def __init__(self, case: Case) -> None:
+        self.case = case
+        self._amounts: dict[str, set[float]] = {}
+        self._days: dict[str, set] = {}
+        self._squashed: dict[str, str] = {}
+
+    def amounts(self, refs: list[str]) -> set[float]:
+        return set().union(*(self._get(self._amounts, ref, lambda t: set(find_amounts(t))) for ref in refs))
+
+    def days(self, refs: list[str]) -> set:
+        return set().union(*(self._get(self._days, ref, lambda t: {m.when.date() for m in find_dates(t)})
+                             for ref in refs))
+
+    def contains_quote(self, refs: list[str], quote: str) -> bool:
+        squashed = _squash(quote)
+        return any(squashed in self._get(self._squashed, ref, _squash) for ref in refs)
+
+    def contains(self, refs: list[str], value: str) -> bool:
+        return any(value in self.case.text_of(ref) for ref in refs)
+
+    def _get(self, cache: dict, ref: str, compute):
+        if ref not in cache:
+            cache[ref] = compute(self.case.text_of(ref))
+        return cache[ref]
+
+
+def _problems(case: Case, finding: dict, index: _SourceIndex | None = None) -> list[str]:
+    index = index or _SourceIndex(case)
     problems = []
     missing = [ref for ref in finding["refs"] if ref not in case.evidence_ids]
     if not finding["refs"] or missing:
         problems.append(f"cites evidence that is not in this case ({', '.join(missing) or 'none cited'})")
         return problems
-    sources = " ".join(case.text_of(ref) for ref in finding["refs"])
+    refs = finding["refs"]
     text = f"{finding['title']} {finding['detail']}"
 
     if finding["source"] == "document":
-        if _squash(finding["quote"]) not in _squash(sources):
+        if not index.contains_quote(refs, finding["quote"]):
             problems.append("the quoted statement was not found in its source")
         return problems
 
-    unknown_ids = [i for i in find_ids(text) if i not in sources]
+    unknown_ids = [i for i in find_ids(text) if not index.contains(refs, i)]
     if unknown_ids:
         problems.append(f"mentions {', '.join(unknown_ids)}, which the cited sources do not contain")
 
@@ -113,13 +145,14 @@ def _problems(case: Case, finding: dict) -> list[str]:
             problems.append(f"the calculation '{calc['description']}' does not recompute to {calc['result']}")
         calc_values = {v for v in _flat(calc["result"]) if isinstance(v, (int, float))}
 
-    known_amounts = set(find_amounts(sources)) | calc_values | {
-        a for r in finding["_records"] for v in r.fields.values() if (a := parse_amount(v)) is not None}
-    unknown_amounts = [a for a in find_amounts(text) if not any(_close(a, k) for k in known_amounts)]
+    record_amounts = {a for r in finding["_records"] for v in r.fields.values() if (a := parse_amount(v)) is not None}
+    unknown_amounts = [a for a in find_amounts(text)
+                       if not any(_close(a, k) for k in record_amounts | calc_values)
+                       and not any(_close(a, k) for k in index.amounts(refs))]
     if unknown_amounts:
         problems.append(f"states amounts not found in the cited sources ({', '.join(f'{a:,.0f}' for a in unknown_amounts)})")
 
-    known_days = {m.when.date() for m in find_dates(sources)} | {
+    known_days = index.days(refs) | {
         stamp.local.date() for r in finding["_records"] for _, _, stamp in r.dates()}
     unknown_days = [m.text for m in find_dates(text) if m.when.date() not in known_days]
     if unknown_days:

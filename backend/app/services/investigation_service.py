@@ -11,6 +11,7 @@ from typing import Optional
 from pymongo import ReturnDocument
 
 from app.core.config import get_settings
+from app.core.exceptions import ServiceException
 from app.database import collections
 from app.utils.id_generator import new_investigation_id
 from app.utils.datetime_utils import utcnow
@@ -30,7 +31,7 @@ async def create_investigation(
         "user_id": user_id,
         "title": title,
         "prompt": prompt,
-        "status": "processing",
+        "status": "draft",                 # nothing runs until the analyst starts the investigation
         "pinned": False,
         "created_at": now,
         "updated_at": now,
@@ -58,6 +59,7 @@ async def update_investigation(
     *,
     title: str | None = None,
     pinned: bool | None = None,
+    prompt: str | None = None,
 ) -> Optional[dict]:
     """Update editable investigation metadata and return the updated document."""
     updates: dict = {"updated_at": utcnow()}
@@ -65,6 +67,8 @@ async def update_investigation(
         updates["title"] = title
     if pinned is not None:
         updates["pinned"] = pinned
+    if prompt is not None:
+        updates["prompt"] = prompt.strip()[:4000]
 
     return await collections.investigations().find_one_and_update(
         {"_id": investigation_id},
@@ -85,7 +89,7 @@ async def update_investigation_status(
 
 
 def _delete_investigation_uploads(user_id: str, investigation_id: str, evidence_docs: list[dict]) -> None:
-    """Remove saved upload files for one investigation, staying inside UPLOAD_DIR."""
+    """Remove files saved by older versions under UPLOAD_DIR, staying inside that folder."""
     upload_root = Path(settings.upload_dir).resolve()
     investigation_dir = (upload_root / user_id / investigation_id).resolve()
 
@@ -102,29 +106,38 @@ def _delete_investigation_uploads(user_id: str, investigation_id: str, evidence_
             path.unlink()
 
 
+async def _delete_stored_files(user_id: str, investigation_id: str, evidence_docs: list[dict]) -> None:
+    from app.services.evidence_service import delete_case_files
+
+    try:
+        await delete_case_files(user_id, investigation_id)
+    except Exception as exc:
+        # Keep the MongoDB records so the delete can be retried instead of orphaning files in the bucket.
+        raise ServiceException("Could not delete this case's files from storage. Nothing else was removed; "
+                               "please retry.") from exc
+    _delete_investigation_uploads(user_id, investigation_id, evidence_docs)
+
+
 async def delete_investigation(investigation_id: str, user_id: str) -> None:
     """
-    Delete one user's investigation and all related MongoDB/disk data.
+    Permanently delete one user's investigation and everything stored for it.
 
-    Per-investigation JSON/structured artifacts live in:
-      - evidence.content and evidence metadata
-      - agent_runs.output and progress lines
-      - reports validated/final report fields
-      - chat_messages follow-up history
+      Backblaze B2 / local disk  original evidence files (every stored version)
+      MongoDB                    investigation, evidence text, agent runs, run events,
+                                 report, chat history, cached AI answers for the case,
+                                 its read-only links and its activity log
 
-    The API route verifies ownership before calling this function. Collections
-    that also carry user_id are filtered by both fields; agent_runs/reports are
-    filtered by investigation_id because they are generated only after that
-    ownership check and do not currently store user_id.
-
-    Note: Qdrant chunks are deleted separately in the API route.
+    Stored files go first: if the bucket cannot be reached nothing else is removed, so the
+    delete can be retried. The API route verifies ownership and deletes the Qdrant chunks
+    before this runs.
     """
     evidence_docs = await collections.evidence().find(
         {"investigation_id": investigation_id, "user_id": user_id}
     ).to_list(length=None)
-    _delete_investigation_uploads(user_id, investigation_id, evidence_docs)
+    await _delete_stored_files(user_id, investigation_id, evidence_docs)
 
     await collections.investigations().delete_one({"_id": investigation_id, "user_id": user_id})
+    await collections.run_events().delete_many({"investigation_id": investigation_id})
     await collections.evidence().delete_many(
         {"investigation_id": investigation_id, "user_id": user_id}
     )
@@ -133,3 +146,6 @@ async def delete_investigation(investigation_id: str, user_id: str) -> None:
     await collections.chat_messages().delete_many(
         {"investigation_id": investigation_id, "user_id": user_id}
     )
+    await collections.llm_cache().delete_many({"investigation_id": investigation_id})
+    await collections.shares().delete_many({"investigation_id": investigation_id})
+    await collections.activity().delete_many({"investigation_id": investigation_id})

@@ -1,21 +1,41 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState, useCallback } from "react";
+import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { Menu, Fingerprint, X, Shield, Clock, Activity, Database, Loader2 } from "lucide-react";
 import { HistorySidebar } from "@/components/HistorySidebar";
-import { Composer } from "@/components/Composer";
-import { AgentStream } from "@/components/AgentStream";
-import { ReportView } from "@/components/ReportView";
-import { VeritoWordmark } from "@/components/VeritoWordmark";
-import { AGENTS, type CaseRecord, type EvidenceItem, type ChatMessage } from "@/lib/investigation";
-import { investigationsApi, evidenceApi, chatApi } from "@/lib/api";
-import { isAuthenticated, clearToken, getUser } from "@/lib/auth-store";
-import { subscribeToInvestigation } from "@/lib/sse";
-import { Menu, Fingerprint, X, Shield, Clock, Activity, Database } from "lucide-react";
-import { useNavigate } from "@tanstack/react-router";
+import { NewCase } from "@/components/case/NewCase";
+import { CaseWorkspace, TABS, defaultTab, type Tab } from "@/components/case/CaseWorkspace";
+import {
+  EMPTY_RUN,
+  makeEmptyRuns,
+  type AgentRun,
+  type CaseRecord,
+  type ChatMessage,
+  type EvidenceItem,
+  type FindingReview,
+} from "@/lib/investigation";
+import { healthApi, investigationsApi, type HealthResponse } from "@/lib/api";
+import { refreshUsage } from "@/lib/usage";
+import { isAuthenticated, clearToken, getToken, getUser } from "@/lib/auth-store";
+import { subscribeToRun } from "@/lib/sse";
+import { Toaster, messageOf, toast } from "@/lib/toast";
 import type { StoredUser } from "@/lib/auth-store";
 
+interface AppSearch {
+  case?: string;
+  tab?: Tab;
+}
+
 export const Route = createFileRoute("/app")({
+  validateSearch: (search: Record<string, unknown>): AppSearch => ({
+    case: typeof search.case === "string" && search.case ? search.case : undefined,
+    tab: TABS.includes(search.tab as Tab) ? (search.tab as Tab) : undefined,
+  }),
   beforeLoad: () => {
+    // The session token lives in the browser (localStorage). The server cannot see it, so the check
+    // runs in the browser only — otherwise a refresh of /app?case=…&tab=… would bounce through /auth
+    // and lose the deep link.
+    if (typeof window === "undefined") return;
     if (!isAuthenticated()) {
       throw redirect({ to: "/auth" });
     }
@@ -24,56 +44,49 @@ export const Route = createFileRoute("/app")({
   head: () => ({
     meta: [
       { title: "VERITO — Workspace" },
-      { name: "description", content: "Live AI investigation workspace." },
+      { name: "description", content: "Agentic AI investigation workspace." },
     ],
   }),
 });
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-function makeEmptyRuns(): CaseRecord["runs"] {
-  return AGENTS.map((a) => ({ id: a.id, status: "idle" as const, lines: [], summary: [] }));
-}
-
 /** Convert backend InvestigationResponse into the frontend CaseRecord shape */
 function backendToCase(inv: Awaited<ReturnType<typeof investigationsApi.get>>): CaseRecord {
+  const runs = makeEmptyRuns().map((empty) => {
+    const saved = inv.runs.find((r) => r.id === empty.id);
+    return saved
+      ? {
+          id: empty.id,
+          status: saved.status,
+          lines: saved.lines as AgentRun["lines"],
+          summary: saved.summary,
+          reason: saved.reason,
+        }
+      : empty;
+  });
   return {
     id: inv.id,
     title: inv.title,
     prompt: inv.prompt,
     createdAt: new Date(inv.created_at).getTime(),
     status: inv.status,
-    evidence: inv.evidence.map((e) => ({
-      id: e.id,
-      name: e.name,
-      kind: e.kind as EvidenceItem["kind"],
-      size: e.size,
-    })),
-    runs:
-      inv.runs.length > 0
-        ? inv.runs.map((r) => ({
-            id: r.id as CaseRecord["runs"][number]["id"],
-            status: r.status as CaseRecord["runs"][number]["status"],
-            lines: r.lines as CaseRecord["runs"][number]["lines"],
-            summary: r.summary,
-          }))
-        : makeEmptyRuns(),
+    evidence: inv.evidence.map((e) => ({ ...e, kind: e.kind as EvidenceItem["kind"] })),
+    runs,
     report: inv.report,
-    chat: inv.chat.map((m) => ({
-      id: m.id,
-      role: m.role,
-      text: m.text,
-      refs: m.refs,
-    })),
+    chat: inv.chat.map((m) => ({ id: m.id, role: m.role, text: m.text, refs: m.refs })),
+    run: { ...EMPTY_RUN, ...(inv.run ?? {}) },
+    sample: inv.sample,
+    loaded: true,
   };
 }
 
-// ── Workspace Component ───────────────────────────────────────────────────────
+// ── Workspace ─────────────────────────────────────────────────────────────────
 
 function Workspace() {
-  const navigate = useNavigate();
+  const navigate = useNavigate({ from: "/app" });
+  const search = Route.useSearch();
   const [cases, setCases] = useState<CaseRecord[]>([]);
-  const [activeId, setActiveId] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileHist, setMobileHist] = useState(false);
   const [hydrated, setHydrated] = useState(false);
@@ -81,80 +94,139 @@ function Workspace() {
   const [currentUser, setCurrentUser] = useState<StoredUser | null>(getUser);
   const [securityOpen, setSecurityOpen] = useState(false);
   const [sessionStart] = useState(() => Date.now());
-  const sseCleanupRef = useRef<(() => void) | null>(null);
+  const subscription = useRef<{ id: string; stop: () => void } | null>(null);
+  const activeId = search.case ?? null;
+  const tabRef = useRef<Tab | undefined>(search.tab);
+  tabRef.current = search.tab;
 
-  // Load investigations from backend on mount
-  useEffect(() => {
-    if (!isAuthenticated()) return;
-    investigationsApi
-      .list()
-      .then((list) => {
-        const mapped = list.map(
-          (item) =>
-            ({
-              id: item.id,
-              title: item.title,
-              prompt: "",
-              createdAt: new Date(item.created_at).getTime(),
-              status: item.status,
-              evidence: [],
-              runs: makeEmptyRuns(),
-              chat: [],
-            }) satisfies CaseRecord,
-        );
-        setCases(mapped);
-        setPinnedIds(new Set(list.filter((item) => item.pinned).map((item) => item.id)));
-        setActiveId(mapped[0]?.id ?? null);
-        setHydrated(true);
-      })
-      .catch(() => setHydrated(true));
-  }, []);
-
-  // Load full case when active changes
-  useEffect(() => {
-    if (!activeId) return;
-    investigationsApi
-      .get(activeId)
-      .then((inv) => {
-        const c = backendToCase(inv);
-        setCases((prev) => prev.map((x) => (x.id === activeId ? c : x)));
-      })
-      .catch(() => {});
-  }, [activeId]);
-
-  const active = useMemo(() => cases.find((c) => c.id === activeId) ?? null, [cases, activeId]);
+  const go = useCallback(
+    (caseId: string | null, tab?: Tab) =>
+      navigate({ search: caseId ? { case: caseId, ...(tab ? { tab } : {}) } : {}, replace: false }),
+    [navigate],
+  );
 
   const updateCase = useCallback((id: string, updater: (c: CaseRecord) => CaseRecord) => {
     setCases((prev) => prev.map((c) => (c.id === id ? updater(c) : c)));
   }, []);
 
+  const loadCase = useCallback(async (id: string) => {
+    try {
+      const c = backendToCase(await investigationsApi.get(id));
+      setCases((prev) =>
+        prev.some((x) => x.id === id) ? prev.map((x) => (x.id === id ? c : x)) : [c, ...prev],
+      );
+      return c;
+    } catch (err) {
+      toast.error(messageOf(err, "The case could not be loaded."));
+      return null;
+    }
+  }, []);
+
+  // Load the case list on mount
+  useEffect(() => {
+    if (!isAuthenticated()) {
+      navigate({ to: "/auth" });
+      return;
+    }
+    investigationsApi
+      .list()
+      .then((list) => {
+        setCases(
+          list.map(
+            (item) =>
+              ({
+                id: item.id,
+                title: item.title,
+                prompt: "",
+                createdAt: new Date(item.created_at).getTime(),
+                status: item.status,
+                evidence: [],
+                runs: makeEmptyRuns(),
+                chat: [],
+                run: EMPTY_RUN,
+                sample: item.sample,
+              }) satisfies CaseRecord,
+          ),
+        );
+        setPinnedIds(new Set(list.filter((item) => item.pinned).map((item) => item.id)));
+      })
+      .catch((err) => toast.error(messageOf(err, "Your cases could not be loaded.")))
+      .finally(() => setHydrated(true));
+  }, []);
+
+  // Load the full case when the active case changes
+  useEffect(() => {
+    if (activeId) void loadCase(activeId);
+  }, [activeId, loadCase]);
+
+  const active = useMemo(() => cases.find((c) => c.id === activeId) ?? null, [cases, activeId]);
+  const tab: Tab = search.tab ?? (active ? defaultTab(active) : "overview");
+
+  // Attach to the live run (also after a page refresh or when another tab started it)
+  const live = Boolean(active?.loaded && active.run.status === "running");
+  useEffect(() => {
+    if (!active || !live) return;
+    if (subscription.current?.id === active.id) return;
+    subscription.current?.stop();
+    const id = active.id;
+    const stop = subscribeToRun(id, active.run.last_seq, (u) => updateCase(id, u), {
+      onFinished: async (status) => {
+        if (subscription.current?.id === id) subscription.current = null;
+        const fresh = await loadCase(id);
+        if (status === "completed" && fresh?.report) {
+          toast.success("Investigation complete — the report is ready.");
+          if (tabRef.current === "investigation" || !tabRef.current) go(id, "report");
+        } else if (status === "awaiting_approval") {
+          toast.info("The investigation plan is ready for your review.");
+        } else if (status === "cancelled") {
+          toast.info("The investigation was stopped.");
+        } else if (status === "failed") {
+          toast.error("The investigation could not finish. Check the agents for details.");
+        }
+      },
+      onStalled: () =>
+        toast.error(
+          "The investigation server stopped responding. Use Resume to continue where it left off.",
+        ),
+    });
+    subscription.current = { id, stop };
+  }, [active?.id, live, active?.run.last_seq, updateCase, loadCase, go]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Stop listening when leaving a case
+  useEffect(() => {
+    if (subscription.current && subscription.current.id !== activeId) {
+      subscription.current.stop();
+      subscription.current = null;
+    }
+  }, [activeId]);
+  useEffect(() => () => subscription.current?.stop(), []);
+
   const handleNew = () => {
-    setActiveId(null);
+    go(null);
     setMobileHist(false);
-    sseCleanupRef.current?.();
-    sseCleanupRef.current = null;
   };
 
   const handleSelect = (id: string) => {
-    setActiveId(id);
+    go(id);
     setMobileHist(false);
-    sseCleanupRef.current?.();
-    sseCleanupRef.current = null;
   };
 
   const handleDelete = async (id: string) => {
     try {
       await investigationsApi.delete(id);
-    } catch {
+    } catch (err) {
+      toast.error(messageOf(err, "The case could not be deleted."));
       return;
     }
+    void refreshUsage(); // the case's files no longer count towards the storage limit
     setCases((prev) => prev.filter((c) => c.id !== id));
     setPinnedIds((prev) => {
       const s = new Set(prev);
       s.delete(id);
       return s;
     });
-    if (activeId === id) setActiveId(null);
+    if (activeId === id) go(null);
+    toast.success("Case deleted.");
   };
 
   const handleRename = async (id: string, title: string) => {
@@ -162,8 +234,9 @@ function Workspace() {
     setCases((prev) => prev.map((c) => (c.id === id ? { ...c, title } : c)));
     try {
       await investigationsApi.rename(id, title);
-    } catch {
+    } catch (err) {
       setCases((prev) => prev.map((c) => (c.id === id ? { ...c, title: previousTitle } : c)));
+      toast.error(messageOf(err, "The case could not be renamed."));
     }
   };
 
@@ -182,6 +255,7 @@ function Workspace() {
         else s.add(id);
         return s;
       });
+      toast.error("The case could not be pinned.");
     });
   };
 
@@ -190,119 +264,39 @@ function Workspace() {
     navigate({ to: "/" });
   };
 
-  const handleUserUpdate = (updated: StoredUser) => {
-    setCurrentUser(updated);
-  };
-
-  const startInvestigation = async (
-    text: string,
-    evidenceFiles: EvidenceItem[],
-    rawFiles?: File[],
-  ) => {
-    const title = text.slice(0, 60) || "Untitled case";
-
-    // 1. Create the investigation in the backend
-    const inv = await investigationsApi.create(title, text);
-
-    // 2. Build optimistic case for immediate UI feedback
-    const optimisticCase: CaseRecord = {
-      id: inv.id,
-      title,
-      prompt: text,
-      createdAt: new Date(inv.created_at).getTime(),
-      status: "processing",
-      evidence: [],
-      runs: makeEmptyRuns(),
-      chat: [],
-    };
-    setCases((prev) => [optimisticCase, ...prev]);
-    setActiveId(inv.id);
-
-    // 3. Upload evidence files (if any)
-    if (rawFiles && rawFiles.length > 0) {
-      try {
-        const uploaded = await evidenceApi.upload(inv.id, rawFiles);
-        updateCase(inv.id, (c) => ({
-          ...c,
-          evidence: uploaded.map((e) => ({
-            id: e.id,
-            name: e.name,
-            kind: e.kind as EvidenceItem["kind"],
-            size: e.size,
-          })),
-        }));
-      } catch (err) {
-        console.error("Evidence upload failed:", err);
-      }
-    }
-
-    // 4. Subscribe to SSE stream — live agent updates
-    sseCleanupRef.current?.();
-    sseCleanupRef.current = subscribeToInvestigation(
-      inv.id,
-      (updater) => updateCase(inv.id, updater),
-      async () => {
-        // Pipeline complete — fetch the full updated investigation
-        try {
-          const updated = await investigationsApi.get(inv.id);
-          const c = backendToCase(updated);
-          setCases((prev) => prev.map((x) => (x.id === inv.id ? c : x)));
-        } catch (err) {
-          console.error("Could not load the finished investigation:", err);
-        }
-      },
+  if (!hydrated) {
+    return (
+      <div className="grid h-[100svh] place-items-center text-sm text-foreground/50">
+        <span className="inline-flex items-center gap-2">
+          <Loader2 className="h-4 w-4 animate-spin" /> Opening your workspace…
+        </span>
+        <Toaster />
+      </div>
     );
+  }
+
+  const sidebarProps = {
+    cases,
+    activeId,
+    onSelect: handleSelect,
+    onNew: handleNew,
+    onDelete: handleDelete,
+    onRename: handleRename,
+    onPin: handlePin,
+    pinnedIds,
+    user: currentUser,
+    onLogout: handleLogout,
+    onUserUpdate: setCurrentUser,
   };
-
-  const sendFollowup = async (text: string, _ev: EvidenceItem[]) => {
-    if (!active || active.status !== "complete") return;
-
-    // Optimistic user message
-    const tempUserId = "m_" + Math.random().toString(36).slice(2, 8);
-    updateCase(active.id, (c) => ({
-      ...c,
-      chat: [...c.chat, { id: tempUserId, role: "user", text }],
-    }));
-
-    try {
-      const msgs = await chatApi.send(active.id, text);
-      // Replace optimistic + add AI reply
-      updateCase(active.id, (c) => ({
-        ...c,
-        chat: [
-          ...c.chat.filter((m) => m.id !== tempUserId),
-          ...msgs.map((m) => ({ id: m.id, role: m.role, text: m.text, refs: m.refs })),
-        ],
-      }));
-    } catch (err) {
-      // Remove optimistic message on error
-      updateCase(active.id, (c) => ({
-        ...c,
-        chat: c.chat.filter((m) => m.id !== tempUserId),
-      }));
-    }
-  };
-
-  if (!hydrated) return null;
 
   return (
     <div className="flex h-[100svh] w-full overflow-hidden">
       {/* Desktop sidebar */}
       <div className="hidden md:flex">
         <HistorySidebar
-          cases={cases}
-          activeId={activeId}
+          {...sidebarProps}
           open={sidebarOpen}
           onToggle={() => setSidebarOpen((v) => !v)}
-          onSelect={handleSelect}
-          onNew={handleNew}
-          onDelete={handleDelete}
-          onRename={handleRename}
-          onPin={handlePin}
-          pinnedIds={pinnedIds}
-          user={currentUser}
-          onLogout={handleLogout}
-          onUserUpdate={handleUserUpdate}
         />
       </div>
 
@@ -324,21 +318,7 @@ function Workspace() {
               transition={{ type: "spring", damping: 26, stiffness: 240 }}
               className="fixed inset-y-0 left-0 z-50 md:hidden"
             >
-              <HistorySidebar
-                cases={cases}
-                activeId={activeId}
-                open={true}
-                onToggle={() => setMobileHist(false)}
-                onSelect={handleSelect}
-                onNew={handleNew}
-                onDelete={handleDelete}
-                onRename={handleRename}
-                onPin={handlePin}
-                pinnedIds={pinnedIds}
-                user={currentUser}
-                onLogout={handleLogout}
-                onUserUpdate={handleUserUpdate}
-              />
+              <HistorySidebar {...sidebarProps} open={true} onToggle={() => setMobileHist(false)} />
             </motion.div>
           </>
         )}
@@ -356,17 +336,16 @@ function Workspace() {
           >
             <Menu className="h-4 w-4" />
           </button>
-          <div className="min-w-0 flex-1 truncate px-2 text-sm text-foreground/80">
-            {active ? active.title : "New investigation"}
+          <div className="min-w-0 flex-1 truncate px-2 text-sm text-foreground/60">
+            {active ? "Cases / " + (active.title || "Untitled case") : "New case"}
           </div>
-          {/* Fingerprint / Security button */}
           <button
             type="button"
-            aria-label="Security panel"
+            aria-label="Security and session"
             onClick={() => setSecurityOpen((v) => !v)}
             className={`glass group mr-2 grid h-8 w-8 place-items-center rounded-full transition ${
               securityOpen
-                ? "text-foreground bg-[color:var(--crimson)]/20"
+                ? "bg-[color:var(--crimson)]/20 text-foreground"
                 : "text-[color:var(--crimson-glow)] hover:text-foreground"
             }`}
           >
@@ -374,7 +353,6 @@ function Workspace() {
           </button>
         </header>
 
-        {/* Security Panel Drawer */}
         <AnimatePresence>
           {securityOpen && (
             <SecurityPanel
@@ -387,18 +365,66 @@ function Workspace() {
         </AnimatePresence>
 
         <div className="relative flex-1 overflow-y-auto">
-          {!active ? (
-            <EmptyWorkspace onStart={startInvestigation} />
+          {!activeId ? (
+            <NewCase
+              onCreated={(id, nextTab) => {
+                void loadCase(id);
+                go(id, nextTab);
+              }}
+            />
+          ) : !active?.loaded ? (
+            <div className="grid h-full place-items-center text-sm text-foreground/50">
+              <span className="inline-flex items-center gap-2">
+                <Loader2 className="h-4 w-4 animate-spin" /> Loading the case…
+              </span>
+            </div>
           ) : (
-            <ActiveCase caseRec={active} onSubmit={sendFollowup} />
+            <CaseWorkspace
+              caseRec={active}
+              tab={tab}
+              onTab={(next) => go(active.id, next)}
+              onRefresh={() => void loadCase(active.id)}
+              onUpdatePrompt={async (prompt) => {
+                try {
+                  await investigationsApi.update(active.id, { prompt });
+                  updateCase(active.id, (c) => ({ ...c, prompt }));
+                } catch (err) {
+                  toast.error(messageOf(err, "The question could not be saved."));
+                }
+              }}
+              onChat={(update: (chat: ChatMessage[]) => ChatMessage[]) =>
+                updateCase(active.id, (c) => ({ ...c, chat: update(c.chat) }))
+              }
+              onReviewed={(findingId: string, review: FindingReview | null) =>
+                updateCase(active.id, (c) => {
+                  if (!c.report) return c;
+                  const reviews = { ...(c.report.reviews ?? {}) };
+                  if (review) reviews[findingId] = review;
+                  else delete reviews[findingId];
+                  return { ...c, report: { ...c.report, reviews } };
+                })
+              }
+            />
           )}
         </div>
       </main>
+      <Toaster />
     </div>
   );
 }
 
-// ── SecurityPanel ────────────────────────────────────────────────────────────
+// ── SecurityPanel (real values only) ─────────────────────────────────────────
+
+function tokenExpiry(): Date | null {
+  try {
+    const payload = JSON.parse(
+      atob((getToken() ?? "").split(".")[1].replace(/-/g, "+").replace(/_/g, "/")),
+    );
+    return typeof payload.exp === "number" ? new Date(payload.exp * 1000) : null;
+  } catch {
+    return null;
+  }
+}
 
 function SecurityPanel({
   user,
@@ -411,6 +437,10 @@ function SecurityPanel({
   sessionStart: number;
   onClose: () => void;
 }) {
+  const [health, setHealth] = useState<HealthResponse | null | undefined>(undefined);
+  useEffect(() => {
+    healthApi.ping(15000).then(setHealth);
+  }, []);
   const elapsed = Math.floor((Date.now() - sessionStart) / 60000);
   const sessionLabel =
     elapsed < 1
@@ -418,6 +448,8 @@ function SecurityPanel({
       : elapsed < 60
         ? `${elapsed}m`
         : `${Math.floor(elapsed / 60)}h${elapsed % 60}m`;
+  const expiry = tokenExpiry();
+  const secure = typeof window !== "undefined" && window.location.protocol === "https:";
   const initials =
     user?.name
       ?.split(" ")
@@ -425,6 +457,21 @@ function SecurityPanel({
       .join("")
       .slice(0, 2)
       .toUpperCase() ?? "?";
+  const rows = [
+    { label: "Sign-in", value: "Signed token (JWT)", ok: true },
+    {
+      label: "Session expires",
+      value: expiry ? expiry.toLocaleDateString() : "—",
+      ok: Boolean(expiry),
+    },
+    { label: "Connection", value: secure ? "HTTPS" : "HTTP (local)", ok: secure },
+    {
+      label: "Evidence storage",
+      value: health ? (health.storage === "s3" ? "Private bucket" : "Server disk") : "—",
+      ok: health?.storage === "s3",
+    },
+    { label: "File integrity", value: "SHA-256 fingerprints", ok: true },
+  ];
 
   return (
     <motion.div
@@ -432,30 +479,24 @@ function SecurityPanel({
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: -6, scale: 0.97 }}
       transition={{ type: "spring", damping: 28, stiffness: 300 }}
-      className="absolute right-3 top-[52px] z-50 w-64 overflow-hidden rounded-xl border border-white/10 bg-[#0f0f12] shadow-2xl"
+      className="absolute right-3 top-[52px] z-50 w-72 overflow-hidden rounded-xl border border-white/10 bg-[#0f0f12] shadow-2xl"
     >
-      {/* Header */}
       <div className="flex items-center justify-between border-b border-white/5 px-3 py-2">
         <div className="flex items-center gap-1.5">
           <Shield className="h-3.5 w-3.5 text-[color:var(--crimson-glow)]" />
-          <div>
-            <div className="font-mono text-[9px] tracking-[0.25em] text-foreground/40">
-              ACCESS · POINT
-            </div>
-            <div className="text-xs font-semibold text-foreground leading-tight">
-              Security & Session
-            </div>
+          <div className="text-xs font-semibold leading-tight text-foreground">
+            Security &amp; Session
           </div>
         </div>
         <button
           onClick={onClose}
           className="grid h-6 w-6 place-items-center rounded-full text-foreground/40 transition hover:bg-white/5 hover:text-foreground"
+          aria-label="Close"
         >
           <X className="h-3 w-3" />
         </button>
       </div>
 
-      {/* Agent identity — compact inline row */}
       <div className="flex items-center gap-2.5 border-b border-white/5 px-3 py-2.5">
         <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[color:var(--crimson)] to-[color:var(--crimson-glow)] text-xs font-bold text-white">
           {initials}
@@ -468,37 +509,36 @@ function SecurityPanel({
             {user?.email ?? "—"}
           </div>
         </div>
-        <span className="flex items-center gap-1">
-          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-          <span className="font-mono text-[9px] text-emerald-400">LIVE</span>
-        </span>
       </div>
 
-      {/* Stats — compact 3-col */}
       <div className="grid grid-cols-3 divide-x divide-white/5 border-b border-white/5">
         <StatCell icon={<Clock className="h-3 w-3" />} label="Session" value={sessionLabel} />
         <StatCell icon={<Database className="h-3 w-3" />} label="Cases" value={String(caseCount)} />
-        <StatCell icon={<Activity className="h-3 w-3" />} label="Status" value="Live" green />
+        <StatCell
+          icon={<Activity className="h-3 w-3" />}
+          label="Server"
+          value={health === undefined ? "…" : health ? "Online" : "Waking"}
+          green={Boolean(health)}
+        />
       </div>
 
-      {/* Security rows */}
-      <div className="px-3 py-2.5 space-y-1">
-        <div className="font-mono text-[9px] tracking-[0.25em] text-foreground/30 mb-1.5">
-          SECURITY
-        </div>
-        {[
-          { label: "Encryption", value: "AES-256" },
-          { label: "Auth", value: "JWT Bearer" },
-          { label: "Transport", value: "TLS 1.3" },
-        ].map((row) => (
+      <div className="space-y-1 px-3 py-2.5">
+        {rows.map((row) => (
           <div key={row.label} className="flex items-center justify-between py-1">
             <span className="text-[11px] text-foreground/45">{row.label}</span>
-            <div className="flex items-center gap-1">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+            <span className="flex items-center gap-1">
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${row.ok ? "bg-emerald-400" : "bg-amber-400"}`}
+              />
               <span className="font-mono text-[10px] text-foreground/65">{row.value}</span>
-            </div>
+            </span>
           </div>
         ))}
+        {health && (
+          <div className="mt-1 border-t border-white/5 pt-2 font-mono text-[9px] leading-relaxed text-foreground/35">
+            API v{health.version} · {health.model} · embeddings: {health.embeddings}
+          </div>
+        )}
       </div>
     </motion.div>
   );
@@ -517,7 +557,7 @@ function StatCell({
 }) {
   return (
     <div className="flex flex-col items-center gap-0.5 px-2 py-2">
-      <span className={`${green ? "text-emerald-400" : "text-[color:var(--crimson-glow)]"}`}>
+      <span className={green ? "text-emerald-400" : "text-[color:var(--crimson-glow)]"}>
         {icon}
       </span>
       <span className={`text-xs font-bold ${green ? "text-emerald-400" : "text-foreground"}`}>
@@ -526,133 +566,6 @@ function StatCell({
       <span className="font-mono text-[8px] tracking-widest text-foreground/30">
         {label.toUpperCase()}
       </span>
-    </div>
-  );
-}
-
-// ── EmptyWorkspace ────────────────────────────────────────────────────────────
-
-function EmptyWorkspace({
-  onStart,
-}: {
-  onStart: (text: string, ev: EvidenceItem[], rawFiles?: File[]) => void;
-}) {
-  return (
-    <div className="mx-auto flex min-h-full max-w-3xl flex-col items-center justify-center px-4 py-16">
-      <div className="mb-8 text-center">
-        <VeritoWordmark size="md" />
-        <div className="mt-6 text-lg text-foreground/80 md:text-xl">What are we investigating?</div>
-        <div className="mt-1 text-sm text-muted-foreground">
-          Describe the case, attach evidence, or paste a lead.
-        </div>
-      </div>
-      <div className="w-full">
-        <Composer onSubmit={onStart} autoFocus />
-      </div>
-
-      <div className="mt-6 flex flex-wrap justify-center gap-2">
-        {[
-          "Missing persons case with 5 witness statements",
-          "Analyse this chat log for inconsistencies",
-          "Reconstruct the timeline from these photos",
-        ].map((s) => (
-          <button
-            key={s}
-            className="rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs text-foreground/70 transition hover:border-[color:var(--crimson)]/40 hover:bg-[color:var(--crimson)]/10 hover:text-foreground"
-          >
-            {s}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-// ── ActiveCase ────────────────────────────────────────────────────────────────
-
-function ActiveCase({
-  caseRec,
-  onSubmit,
-}: {
-  caseRec: CaseRecord;
-  onSubmit: (t: string, ev: EvidenceItem[]) => void;
-}) {
-  return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-6 px-4 py-6 pb-32">
-      {/* Case header */}
-      <div className="glass rounded-2xl p-5">
-        <div className="font-mono text-[10px] tracking-[0.3em] text-[color:var(--crimson-glow)]">
-          CASE&nbsp;·&nbsp;{caseRec.id.replace("inv_", "").toUpperCase()}
-        </div>
-        <div className="mt-2 text-lg font-semibold">{caseRec.title || "Untitled case"}</div>
-        {caseRec.prompt && <p className="mt-2 text-sm text-foreground/80">{caseRec.prompt}</p>}
-        {caseRec.evidence.length > 0 && (
-          <div className="mt-4 flex flex-wrap gap-2">
-            {caseRec.evidence.map((e) => (
-              <span
-                key={e.id}
-                className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.03] px-2 py-1 text-xs"
-              >
-                <span className="font-mono text-[10px] tracking-widest text-[color:var(--gold)]">
-                  {e.id}
-                </span>
-                <span className="truncate max-w-[160px] text-foreground/80">{e.name}</span>
-              </span>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Agent stream */}
-      <AgentStream runs={caseRec.runs} />
-
-      {/* Report */}
-      {caseRec.report && <ReportView report={caseRec.report} investigationId={caseRec.id} />}
-
-      {/* Chat */}
-      {caseRec.chat.length > 0 && (
-        <div className="space-y-3">
-          {caseRec.chat.map((m) => (
-            <div
-              key={m.id}
-              className={m.role === "user" ? "flex justify-end" : "flex justify-start"}
-            >
-              <div
-                className={
-                  m.role === "user"
-                    ? "max-w-[80%] rounded-2xl rounded-br-sm bg-[color:var(--crimson)] px-4 py-2.5 text-sm text-white"
-                    : "max-w-[85%] rounded-2xl rounded-bl-sm glass px-4 py-3 text-sm text-foreground/90"
-                }
-              >
-                {m.text || <span className="text-foreground/50">Thinking…</span>}
-                {m.refs && m.refs.length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-1">
-                    {m.refs.map((ref) => (
-                      <span
-                        key={ref}
-                        className="inline-flex items-center rounded-md border border-[color:var(--crimson)]/30 bg-[color:var(--crimson)]/10 px-1.5 py-0.5 font-mono text-[10px] tracking-widest text-[color:var(--crimson-glow)]"
-                      >
-                        {ref}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Follow-up composer */}
-      {caseRec.status === "complete" && (
-        <div className="sticky bottom-4 z-10">
-          <Composer
-            onSubmit={onSubmit}
-            placeholder="Ask a follow-up question about this case…"
-            compact
-          />
-        </div>
-      )}
     </div>
   );
 }

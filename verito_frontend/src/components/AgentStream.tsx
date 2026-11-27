@@ -5,15 +5,25 @@ import {
   Check,
   ChevronDown,
   Clock,
+  Compass,
   FileText,
   Layers,
   Link2,
   Loader2,
+  MinusCircle,
   Scan,
+  Search,
   ShieldCheck,
+  Swords,
   User,
 } from "lucide-react";
-import { AGENTS, FINISHED_STATUSES, type AgentLine, type AgentRun } from "@/lib/investigation";
+import {
+  AGENTS,
+  FINISHED_STATUSES,
+  SETTLED_STATUSES,
+  type AgentLine,
+  type AgentRun,
+} from "@/lib/investigation";
 
 const iconFor = {
   collector: Layers,
@@ -23,7 +33,12 @@ const iconFor = {
   subject: User,
   validator: ShieldCheck,
   report: FileText,
+  planner: Compass,
+  researcher: Search,
+  challenger: Swords,
 } as const;
+
+export const agentIcon = (id: AgentRun["id"]) => iconFor[id] ?? FileText;
 
 function LineRow({ line }: { line: AgentLine }) {
   const color =
@@ -79,6 +94,12 @@ const STATUS_STYLE: Record<
     icon: "border-red-500/30 bg-red-500/10 text-red-300",
     Glyph: AlertTriangle,
   },
+  skipped: {
+    label: "SKIPPED",
+    chip: "bg-white/5 text-foreground/45",
+    icon: "border-white/10 bg-white/[0.03] text-foreground/40",
+    Glyph: MinusCircle,
+  },
   blocked: {
     label: "BLOCKED",
     chip: "bg-white/10 text-foreground/60",
@@ -100,7 +121,12 @@ const STATUS_STYLE: Record<
 export function AgentCard({ run, index }: { run: AgentRun; index: number }) {
   const meta = AGENTS.find((agent) => agent.id === run.id) ?? AGENTS[0];
   const Icon = iconFor[meta.id];
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(run.status === "running");
+  // Follow the run: open while an agent works, fold it away when it finishes (failures stay open).
+  useEffect(() => {
+    if (run.status === "running" || run.status === "failed") setOpen(true);
+    else if (FINISHED_STATUSES.includes(run.status)) setOpen(false);
+  }, [run.status]);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -151,7 +177,11 @@ export function AgentCard({ run, index }: { run: AgentRun; index: number }) {
             <span className="truncate text-sm font-semibold">{meta.name}</span>
             {statusChip}
           </div>
-          <div className="mt-0.5 truncate text-xs text-muted-foreground">{meta.role}</div>
+          <div className="mt-0.5 truncate text-xs text-muted-foreground">
+            {(run.status === "skipped" || run.status === "blocked") && run.reason
+              ? run.reason
+              : meta.role}
+          </div>
         </div>
         {run.summary.length > 0 && (
           <div className="hidden shrink-0 gap-1 md:flex">
@@ -199,11 +229,12 @@ export function AgentCard({ run, index }: { run: AgentRun; index: number }) {
 }
 
 export function AgentStream({ runs }: { runs: AgentRun[] }) {
+  const settled = runs.filter((r) => SETTLED_STATUSES.includes(r.status)).length;
   const complete = runs.filter((r) => FINISHED_STATUSES.includes(r.status)).length;
   const failed = runs.filter((r) => r.status === "failed").length;
   const blocked = runs.filter((r) => r.status === "blocked").length;
   const total = runs.length || AGENTS.length;
-  const pct = Math.round((complete / total) * 100);
+  const pct = Math.round((settled / total) * 100);
 
   const label =
     failed > 0

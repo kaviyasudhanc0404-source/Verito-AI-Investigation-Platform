@@ -136,7 +136,9 @@ def _duplicate_entries(case: Case, covered: list[set[str]]) -> list[Observation]
     observations = []
     repeated: dict[tuple[str, str, str], list[Record]] = defaultdict(list)
     for record in case.records:
-        if record.primary_id:
+        # Logs keyed by a party (a vendor's change history, an employee's declarations) repeat that party's ID
+        # by design; only the party master itself, or a transaction, should hold an ID once.
+        if record.primary_id and not (case.is_party(record.primary_id) and record.kind not in {"vendor", "employee"}):
             repeated[(record.evidence_id, record.source, record.primary_id)].append(record)
     twice = [records for records in repeated.values() if len(records) > 1 and not _explained(records, covered)]
     if twice:
@@ -192,11 +194,11 @@ def _chronology(case: Case, covered: list[set[str]]) -> list[Observation]:
                     [a_rec, b_rec]))
 
     for record in case.records:
-        if not record.when:
+        if not record.when or record.kind in _MASTER_KINDS:
             continue
         targets = {value.strip() for value in record.compact_fields.values()} - {record.primary_id}
         for target in filter(None, map(case.documents.get, sorted(targets))):
-            target_when = next((r.when for r in target.records if r.when), None)
+            target_when = _reference_date(case, record, target)
             too_early = target_when and record.when.local.date() < target_when.local.date()
             if too_early and not _explained([record, *target.records], covered):
                 label = record.primary_id or record.location
@@ -224,6 +226,31 @@ def _chronology(case: Case, covered: list[set[str]]) -> list[Observation]:
                     "Check whether any of these dates were edited after entry."],
         ))
     return observations
+
+
+# Master data describes parties; its dates (joining, registration, last change) say nothing about the order of
+# business events, so master rows are never compared with the records they mention.
+_MASTER_KINDS = {"employee", "vendor", "bank_detail", "vendor_event", "statement"}
+# Business sequence: a record of a later stage that refers to an earlier-stage document must not predate it.
+_STAGE = {"purchase_order": 0, "invoice": 1, "payment": 2}
+_TRANSACTION_KINDS = {"purchase_order", "invoice", "payment"}
+
+
+def _reference_date(case: Case, record: Record, target: Document):
+    """The date `record` must not precede when it refers to `target`, or None when order does not apply."""
+    if case.is_party(target.doc_id):
+        # A transaction with a party cannot predate the party's first appearance in the records.
+        if record.kind not in _TRANSACTION_KINDS:
+            return None
+        stamps = [stamp for r in target.records for _, _, stamp in r.dates()]
+        return min(stamps, key=lambda s: s.local) if stamps else None
+    if target.kind not in _STAGE:
+        return None                                  # unknown document type: no defined order
+    if record.kind in _STAGE and _STAGE[record.kind] < _STAGE[target.kind]:
+        return None                                  # an order may refer to its later invoice
+    if record.kind == "invoice" and target.kind == "invoice":
+        return None
+    return next((r.when for r in target.records if r.when), None)
 
 
 def _explained(records: list[Record], covered: list[set[str]]) -> bool:

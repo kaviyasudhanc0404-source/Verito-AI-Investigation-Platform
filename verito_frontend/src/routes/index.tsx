@@ -3,12 +3,18 @@ import { Hero } from "@/components/Hero";
 import { HowItWorks } from "@/components/HowItWorks";
 import { Header } from "@/components/Header";
 import { ArrowRight } from "lucide-react";
+import { useEffect } from "react";
+import { healthApi } from "@/lib/api";
 
 export const Route = createFileRoute("/")({
   component: Landing,
 });
 
 function Landing() {
+  // Wake the (scale-to-zero) API while the visitor reads the page, so the workspace opens fast.
+  useEffect(() => {
+    void healthApi.ping();
+  }, []);
   return (
     <div className="relative min-h-screen">
       <Header />

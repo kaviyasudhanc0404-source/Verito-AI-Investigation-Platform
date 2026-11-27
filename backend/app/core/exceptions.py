@@ -36,6 +36,11 @@ class BadRequestException(HTTPException):
         super().__init__(status_code=status.HTTP_400_BAD_REQUEST, detail=detail)
 
 
+class TooManyRequestsException(HTTPException):
+    def __init__(self, detail: str = "Daily limit reached.") -> None:
+        super().__init__(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=detail)
+
+
 class ServiceException(HTTPException):
     def __init__(self, detail: str = "Internal service error"):
         super().__init__(

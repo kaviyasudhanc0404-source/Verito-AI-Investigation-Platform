@@ -39,8 +39,11 @@ async def run(ctx: PipelineContext, agent: AgentRun) -> AgentResult:
     adapters = adapters_used(case)
     await agent.log("info", "Checks applied: generic consistency checks"
                             + (f" + {', '.join(adapters)}" if adapters else "") + ".")
-    observations = find_observations(case)
+    rule_errors: list[str] = []
+    observations = find_observations(case, rule_errors)
     ctx.observations = observations
+    for error in rule_errors:
+        await agent.log("warn", f"A check could not run on this data and was skipped — {error}")
     links = _links(case, observations)
     await agent.log("ok", f"{len(links)} connection(s) found between evidence files.")
     for link in links[:5]:

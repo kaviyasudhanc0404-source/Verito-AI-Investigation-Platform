@@ -52,6 +52,7 @@ class Finding(BaseModel):
     verify: list[str] = []              # how to verify it
     question: str = ""                  # the open question it raises
     source: str = ""                    # rule | document
+    challenge: dict | None = None       # Challenger: alternative / would_confirm / would_refute
 
 
 class ExecutiveSummary(BaseModel):
@@ -116,6 +117,7 @@ class EvidenceEntry(BaseModel):
     records: int = 0
     chunks: int = 0
     notes: list[str] = []
+    sha256: str = ""
 
 
 class QualityStatus(BaseModel):
@@ -130,10 +132,40 @@ class WithheldFinding(BaseModel):
     reasons: list[str] = []
 
 
+class KeyFigure(BaseModel):
+    label: str
+    value: str
+    hint: str = ""
+
+
+class HypothesisResult(BaseModel):
+    id: str = ""
+    statement: str
+    verdict: str = "inconclusive"       # supported | contradicted | inconclusive
+    confidence: str = "low"
+    summary: str = ""
+    citations: list[LinkExcerpt] = []
+    findings: list[str] = []
+    refs: list[str] = []
+    note: str = ""
+
+
+class FindingReview(BaseModel):
+    decision: str                       # confirmed | dismissed | needs_follow_up
+    note: str = ""
+    by: str = ""
+    at: str = ""
+
+
 class ReportResponse(BaseModel):
     title: str = ""
     status: str = "final"               # final | partial
+    risk_level: str = ""                # high | medium | low | none
     summary: str
+    key_figures: list[KeyFigure] = []
+    actions: list[str] = []
+    plan: dict = {}
+    hypotheses: list[HypothesisResult] = []
     executive_summary: ExecutiveSummary = ExecutiveSummary()
     metadata: dict = {}
     at_a_glance: list[GlanceItem] = []
@@ -148,10 +180,15 @@ class ReportResponse(BaseModel):
     next_steps: list[str] = []
     evidence: list[EvidenceEntry] = []
     limitations: list[str] = []
+    processing_notes: list[str] = []
     methodology: list[str] = []
+    criteria: list[str] = []
     quality: QualityStatus = QualityStatus()
     withheld: list[WithheldFinding] = []
     diagnostics: dict = {}
+    run: dict = {}                      # orchestrator decisions, plan and token budget of the run
+    reviews: dict[str, FindingReview] = {}   # analyst decisions per finding ID
+    changes: dict = {}                  # what changed since the previous run (services/report_diff.py)
     generated_by: str = ""
     generated_at: str = ""
 

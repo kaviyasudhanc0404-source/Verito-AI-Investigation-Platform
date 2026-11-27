@@ -1,57 +1,48 @@
 """
 parsers/image_parser.py
 ------------------------
-Parse image evidence files by combining:
-  1. EasyOCR  — extracts visible text (licence plates, signage, documents)
-  2. Gemini 2.5 Flash — generates a natural-language scene description
+Image evidence (scans, photos, screenshots) → text.
 
-Pipeline:
-  Image
-    │
-    ├──► EasyOCR ──────────► OCR Text
-    │
-    └──► Gemini Vision API ─► Scene Description
-                │
-                ▼
-      Combined Evidence Text:
-        OCR TEXT:
-        <visible text>
+One vision call returns both the visible text and a short factual description:
 
-        IMAGE DESCRIPTION:
-        <AI scene description>
+    [Image Evidence: gate_register.jpg]
+
+    OCR TEXT:
+    412 | 06/04/26 | 09:10 | TN 45 BK 3318
+    …
+
+    IMAGE DESCRIPTION:
+    A handwritten vehicle register page …
+
+With OCR_ENGINE=easyocr (local machines only) EasyOCR reads the text and the
+vision model only describes the scene.
 """
 
+from app.core.config import get_settings
 
 
 def parse(file_bytes: bytes, filename: str = "image.jpg") -> str:
-    """
-    Extract both visible text (OCR) and semantic description (vision LLM)
-    from an image file.
-
-    Args:
-        file_bytes: Raw image bytes (JPEG, PNG, WEBP, etc.).
-        filename: Original filename (for context in output).
-
-    Returns:
-        Combined evidence text string with OCR and image description sections.
-    """
-    from app.services.ocr_service import extract_text_from_image_bytes
-    from app.services.caption_service import describe_image
+    from app.parsers import parse_warning
+    from app.services.caption_service import read_image
 
     parts: list[str] = [f"[Image Evidence: {filename}]"]
+    if get_settings().ocr_engine.lower() == "easyocr":
+        from app.services.ocr_service import extract_text_from_image_bytes
 
-    # ── 1. OCR — extract visible text ─────────────────────────────────────────
-    ocr_text = extract_text_from_image_bytes(file_bytes).strip()
-    if ocr_text:
-        parts.append(f"OCR TEXT:\n{ocr_text}")
+        text = extract_text_from_image_bytes(file_bytes, filename).strip()
+        result = read_image(file_bytes, filename, describe=True)
+        result["text"] = text
     else:
-        parts.append("OCR TEXT:\n(No visible text detected)")
+        result = read_image(file_bytes, filename, describe=True)
 
-    # ── 2. Vision LLM — scene description ─────────────────────────────────────
-    description = describe_image(file_bytes, filename).strip()
+    text, description = result["text"], result["description"]
+    parts.append(f"OCR TEXT:\n{text or '(No visible text detected)'}")
     if description:
         parts.append(f"IMAGE DESCRIPTION:\n{description}")
-    else:
-        parts.append("IMAGE DESCRIPTION:\n(No description generated)")
-
+    if result["error"]:
+        parts.append(parse_warning(f"the image could not be fully read - {result['error']}"))
+    if not text and not description:
+        if result["error"]:
+            raise RuntimeError(f"the image could not be read ({result['error']})")
+        return ""                 # nothing readable: the collector reports the file as empty
     return "\n\n".join(parts)

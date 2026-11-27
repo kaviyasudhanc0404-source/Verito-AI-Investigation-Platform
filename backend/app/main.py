@@ -5,23 +5,29 @@ FastAPI application entry point for VERITO backend.
 Registers all routers, configures CORS, and manages the MongoDB lifecycle.
 """
 
+import logging
 from contextlib import asynccontextmanager
 from typing import AsyncIterator
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import auth, investigations, evidence, agents, reports, chat
+from app.api import auth, investigations, evidence, agents, reports, chat, shares, usage
 from app.core.config import get_settings
-from app.database.mongodb import connect, disconnect
+from app.database.mongodb import connect, disconnect, ensure_indexes
 
 settings = get_settings()
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """Connect to MongoDB on startup, disconnect on shutdown."""
+    """Connect to MongoDB (and make sure its indexes exist) on startup, disconnect on shutdown."""
     await connect()
+    try:
+        await ensure_indexes()
+    except Exception:                                    # never block start-up on an index build
+        logging.getLogger(__name__).exception("Index creation failed")
     yield
     await disconnect()
 
@@ -29,14 +35,16 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(
     title="VERITO API",
     description="AI Investigation Platform — Backend API",
-    version="1.0.0",
+    version="2.0.0",
     lifespan=lifespan,
 )
 
 # ── CORS ──────────────────────────────────────────────────────────────────────
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[settings.frontend_url, "http://localhost:3000", "http://localhost:5173"],
+    allow_origins=[o.strip().rstrip("/") for o in settings.frontend_url.split(",") if o.strip()]
+    + ["http://localhost:3000", "http://localhost:5173"],
+    allow_origin_regex=settings.cors_origin_regex or None,     # e.g. Vercel preview deployments
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -51,10 +59,19 @@ app.include_router(evidence.router, prefix=API_PREFIX)
 app.include_router(agents.router, prefix=API_PREFIX)
 app.include_router(reports.router, prefix=API_PREFIX)
 app.include_router(chat.router, prefix=API_PREFIX)
+app.include_router(shares.router, prefix=API_PREFIX)
+app.include_router(usage.router, prefix=API_PREFIX)
 
 
 # ── Health check ──────────────────────────────────────────────────────────────
 @app.get("/health", tags=["Health"])
 async def health_check() -> dict:
-    """Simple liveness check."""
-    return {"status": "ok", "service": "VERITO API"}
+    """Liveness check. The frontend calls it on page load to wake a scaled-to-zero server early."""
+    from app.services.storage import get_storage
+
+    return {
+        "status": "ok", "service": "VERITO API", "version": app.version,
+        "storage": get_storage().name, "parser": settings.document_parser,
+        "embeddings": settings.embedding_provider, "model": settings.groq_model,
+        "sample_case": bool(settings.sample_case_id),
+    }

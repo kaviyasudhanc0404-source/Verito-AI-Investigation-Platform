@@ -50,6 +50,7 @@ class Observation:
     verify: list[str] = field(default_factory=list)
     qualifiers: list[str] = field(default_factory=list)     # context that may explain or limit it
     calculation: dict | None = None                          # see calculation()
+    extra_excerpts: list[dict] = field(default_factory=list)  # text matches that are not structured records
     id: str = ""
 
     @property
@@ -68,7 +69,8 @@ class Observation:
             "rule": self.rule, "why": self.why, "question": self.question, "verify": self.verify,
             "qualifiers": self.qualifiers, "calculation": self.calculation,
             "records": [r.citation for r in unique],
-            "excerpts": [r.excerpt() for r in _representative(unique)],
+            "excerpts": (self.extra_excerpts[:_MAX_EXCERPTS // 2] +
+                         [r.excerpt() for r in _representative(unique)])[:_MAX_EXCERPTS],
         }
 
 

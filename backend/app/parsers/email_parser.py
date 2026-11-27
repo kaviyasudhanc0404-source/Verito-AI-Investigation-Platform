@@ -23,7 +23,7 @@ from email.message import EmailMessage
 from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
 
-from app.parsers import decode_text, format_record
+from app.parsers import decode_text, format_record, render_attachments
 
 _HEADER_LINE = re.compile(r"^[A-Za-z][A-Za-z0-9-]*:\s")
 _KEY_HEADERS = ("from:", "to:", "date:", "subject:")
@@ -83,12 +83,23 @@ def _render(index: int, message: EmailMessage) -> list[str]:
     body, attachments = _body_and_attachments(message)
     lines = [format_record("Email", index, headers), body or "(No readable body)"]
     if attachments:
-        lines.append(f"Attachments: {', '.join(attachments)}")
+        lines.append(f"Attachments: {', '.join(name for name, _ in attachments)}")
+        lines += render_attachments(attachments)
     return lines
 
 
-def _body_and_attachments(message: EmailMessage) -> tuple[str, list[str]]:
-    attachments = [part.get_filename() or "unnamed" for part in message.iter_attachments()]
+def _body_and_attachments(message: EmailMessage) -> tuple[str, list[tuple[str, bytes]]]:
+    attachments = []
+    for index, part in enumerate(message.iter_attachments(), start=1):
+        name = part.get_filename() or f"attachment-{index}"
+        try:
+            data = part.get_payload(decode=True) or b""
+            if not data and part.get_content_type() == "message/rfc822":   # forwarded email as attachment
+                data = part.get_content().as_bytes() if hasattr(part.get_content(), "as_bytes") else b""
+                name = name if "." in name else f"{name}.eml"
+        except Exception:
+            data = b""
+        attachments.append((name, data))
     part = message.get_body(preferencelist=("plain", "html"))
     if part is None:
         return "", attachments

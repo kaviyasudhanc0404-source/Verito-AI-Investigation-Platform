@@ -33,11 +33,26 @@ _ORG_SUFFIX = re.compile(
     r"\b(?:ltd|limited|llp|llc|inc|corp|corporation|company|co|plc|gmbh|pvt|private|group|holdings|bank|"
     r"services|industries|enterprises|solutions|systems|technologies|traders|trading|associates|partners|"
     r"consulting|international|agency|foundation|trust|university|hospital|ministry|department|supplies|"
-    r"logistics|constructions|builders|electricals|hardware|distributors|packaging|exports|imports)\b",
+    r"logistics|constructions|builders|electricals|hardware|distributors|packaging|exports|imports|llp|"
+    r"care|clinic|clinics|dental|centre|center|diagnostics|pharmacy|pharma|medicals|surgicals|nursing|labs?|"
+    r"laboratory|school|college|institute|hotel|restaurant|motors|garage|bakery|stores|mart|shop|works|"
+    r"textiles|jewellers|studio|agencies|bureau|council|society|federation|club|church|temple|mosque)\b",
     re.IGNORECASE,
 )
 _NAME_WORD = re.compile(r"^[A-Z][a-z]+$|^[A-Z]\.?$")
 _ACCOUNT = re.compile(r"^[A-Za-z][\w.\\-]{1,63}$")
+# Job titles, departments and forms of address: "Senior Internal Auditor", "Kavitha Accounts", "Revathi Madam"
+# are a role or a contact label, not a person's name.
+_ROLE_WORDS = {
+    "officer", "auditor", "manager", "executive", "supervisor", "director", "superintendent", "assistant", "keeper",
+    "head", "team", "department", "dept", "section", "office", "accounts", "account", "finance", "stores", "store",
+    "purchase", "procurement", "admin", "administrator", "desk", "helpdesk", "support", "security", "reception",
+    "committee", "board", "staff", "nurse", "sister", "technician", "engineer", "analyst", "clerk", "secretary",
+    "chairman", "president", "proprietor", "partner", "owner", "madam", "sir", "senior", "junior", "chief",
+    "internal", "general", "deputy", "associate", "member", "customer", "vendor", "supplier", "contact", "user",
+    "address", "unit", "ward", "branch", "operations", "services", "internal", "audit", "hr", "it", "ceo", "cfo",
+    "all", "users", "everyone", "group", "list", "members", "noreply", "notifications", "mailer", "system", "bot",
+}
 
 # Compacted field names whose values name a person.
 PERSON_FIELDS = {
@@ -56,9 +71,30 @@ def _squash(text: str) -> str:
     return normalise_name(text).replace(" ", "")
 
 
+def _leading_match(words: list[str], full: list[str]) -> bool:
+    """True when `words` are the first names of `full` (≥2 full words matched), optionally ending in the
+    initial of the next name: ['dinesh', 'kumar', 's'] ~ ['dinesh', 'kumar', 'selvaraj']."""
+    if len(full) <= 2 or len(words) > len(full):
+        return False
+    *named, last = words
+    if len(last) == 1:
+        return len(named) >= 2 and full[:len(named)] == named and full[len(named)].startswith(last)
+    return len(words) >= 2 and full[:len(words)] == words
+
+
 def looks_like_person_name(text: str) -> bool:
     words = (text or "").replace(".", ". ").split()
-    return 2 <= len(words) <= 4 and all(_NAME_WORD.match(w) for w in words) and not _ORG_SUFFIX.search(text)
+    return (2 <= len(words) <= 4 and all(_NAME_WORD.match(w) for w in words) and not _ORG_SUFFIX.search(text)
+            and not any(w.rstrip(".").lower() in _ROLE_WORDS for w in words)
+            and sum(len(w.rstrip(".")) > 1 for w in words) >= 1)
+
+
+def _looks_like_account(value: str) -> bool:
+    """Login names look like 'j.doe', 'jdoe', 'svc_backup', 'CORP\\jdoe' or 'admin01' — not a capitalised word
+    such as 'Address' or 'Proprietor' (a table label that landed in a user-like column)."""
+    if not _ACCOUNT.match(value) or value.lower() in _ROLE_WORDS:
+        return False
+    return bool(re.search(r"[\d._\\-]", value)) or value.islower()
 
 
 @dataclass(eq=False)
@@ -112,6 +148,8 @@ class IdentityRegistry:
             return existing
         ids = [i for i in find_ids(value) if id_type(i) == "employee"]
         name = _TITLES.sub("", re.sub(r"\(.*?\)|<.*?>", "", value).split(",")[0].strip())
+        if name.isupper():                 # registries and bank records print names in capitals: "ANITHA PRAKASH"
+            name = name.title()
         if not looks_like_person_name(name):
             return None
         return self._merge("person", name, ids=ids, organisation=organisation)
@@ -119,7 +157,8 @@ class IdentityRegistry:
     def _add_account(self, value: str) -> Entity | None:
         """Register a login / user account name that is not a known person (e.g. 'j.doe')."""
         value = value.strip()
-        if not _ACCOUNT.match(value) or find_ids(value) or find_ips(value) or self.resolve(value, record_uncertain=False):
+        if not _looks_like_account(value) or find_ids(value) or find_ips(value) \
+                or self.resolve(value, record_uncertain=False):
             return None
         return self._merge("account", value)
 
@@ -246,15 +285,25 @@ class IdentityRegistry:
         """'Mr. Kumaraswamy' or 'A. Kumaraswamy' → the only person with that surname and a compatible
         given name; 'Anita Kumar' never matches 'Ravi Kumar'."""
         words = normalise_name(value).split()
-        if not 1 <= len(words) <= 3 or len(words[-1]) < 4:
+        if not 1 <= len(words) <= 4:
             return None
         given = words[0] if len(words) > 1 else ""
         matches = []
-        for entity in self.entities.values():
-            names = normalise_name(entity.name).split()
-            if entity.kind == "person" and names[-1:] == words[-1:] and \
-                    (not given or names[0].startswith(given) or given.startswith(names[0])):
-                matches.append(entity)
+        if len(words) <= 3 and len(words[-1]) >= 4:
+            for entity in self.entities.values():
+                names = normalise_name(entity.name).split()
+                if entity.kind == "person" and names[-1:] == words[-1:] and \
+                        (not given or names[0].startswith(given) or given.startswith(names[0])):
+                    matches.append(entity)
+        if not matches and len(words) >= 2 and all(len(w) == 1 for w in words[:-1]):
+            # "M. Prakash" / "K. S. Ravi": initials + given name, a common South Asian form of a name
+            matches = [e for e in self.entities.values() if e.kind == "person"
+                       and normalise_name(e.name).split()[:1] == words[-1:]]
+        if not matches and len(words) >= 2:
+            # "Dinesh Kumar" / "Dinesh Kumar S" for "Dinesh Kumar Selvaraj": the leading names, with an optional
+            # final initial standing for the remaining name
+            matches = [e for e in self.entities.values() if e.kind == "person" and _leading_match(
+                words, normalise_name(e.name).split())]
         return matches[0] if len(matches) == 1 else None
 
     def display(self, value: str) -> str:
@@ -274,8 +323,19 @@ class IdentityRegistry:
             if entity.kind == "person" and len(words) >= 2:
                 first, surname = re.escape(words[0]), re.escape(words[-1])
                 terms.add(rf"{re.escape(words[0][0])}\.?\s*{surname}")
-                terms.add(rf"(?:Mr|Mrs|Ms|Dr)\.?\s+{surname}")
+                # "Mr. Prakash" names whoever is called Prakash first — not "Anitha Prakash" — when the surname
+                # is also another person's given name (common with patronymic surnames).
+                others = [e.name.split() for e in self.entities.values()
+                          if e.kind == "person" and e is not entity and len(e.name.split()) >= 2]
+                given_names = {n[0].lower() for n in others}
+                if words[-1].lower() not in given_names:
+                    terms.add(rf"(?:Mr|Mrs|Ms|Dr|Sri|Shri|Smt)\.?\s+{surname}")
+                # South Asian usage addresses people by given name ("Mr. Prakash"): safe when no one else
+                # shares that given name
+                if words[0].lower() not in given_names and len(words[0]) >= 3:
+                    terms.add(rf"(?:Mr|Mrs|Ms|Dr|Sri|Shri|Smt)\.?\s+{first}\b(?!\s+(?-i:[A-Z][a-z]))")
                 terms.add(rf"{first}[._]{surname}(?=@)")
+                terms.add(r"\s+".join(map(re.escape, reversed(words))))      # surname-first: "VENUGOPAL PRAKASH"
             pattern = rf"(?<![\w-])(?:{'|'.join(sorted(terms, key=len, reverse=True))})(?![\w-])"
             if entity.acronym:
                 pattern = rf"{pattern}|(?<![\w-])(?-i:{entity.acronym})(?![\w-])"

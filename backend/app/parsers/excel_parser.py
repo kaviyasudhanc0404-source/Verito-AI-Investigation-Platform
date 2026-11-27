@@ -15,26 +15,27 @@ from __future__ import annotations
 
 import io
 
-from app.parsers import render_table
+from app.parsers import render_table, split_table
 
 
 def parse(file_bytes: bytes, filename: str = "data.xlsx") -> str:
     import pandas as pd
 
-    engine = "openpyxl" if filename.lower().endswith(".xlsx") else "xlrd"
+    engine = "openpyxl" if filename.lower().endswith((".xlsx", ".xlsm")) else "xlrd"
     header = f"[Excel Evidence: {filename}]"
     try:
-        sheets = pd.read_excel(io.BytesIO(file_bytes), sheet_name=None, engine=engine, dtype=str)
+        # header=None: the real header row is found by split_table (sheets often start with titles)
+        sheets = pd.read_excel(io.BytesIO(file_bytes), sheet_name=None, engine=engine, dtype=str, header=None)
     except Exception as exc:
-        return f"{header}\n(Failed to parse: {exc})"
+        raise ValueError(f"not a readable Excel workbook ({' '.join(str(exc).split())[:120]})") from exc
 
     lines = [header]
     for sheet_name, frame in sheets.items():
         frame = frame.dropna(how="all").dropna(axis=1, how="all")
         lines += ["", f"[Sheet: {sheet_name}]"]
-        if frame.empty:
+        preamble, columns, rows = split_table(frame.values.tolist()) if not frame.empty else ([], [], [])
+        if not columns:
             lines.append("(Empty sheet)")
             continue
-        columns = [str(col).strip() or f"Column {i + 1}" for i, col in enumerate(frame.columns)]
-        lines += render_table(columns, frame.values.tolist())
+        lines += preamble + render_table(columns, rows)
     return "\n".join(lines).strip()

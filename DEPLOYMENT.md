@@ -1,0 +1,90 @@
+# Deploying VERITO on free plans
+
+| Part | Service (free plan) | What you need |
+|---|---|---|
+| Frontend | **Vercel Hobby** | the `verito_frontend` folder |
+| Backend | **FastAPI Cloud Hobby** (0.1 CPU / 500 MiB, scale to zero) | the `backend` folder |
+| Database | MongoDB Atlas M0 (512 MB) | connection string |
+| Vector search | Qdrant Cloud free cluster (1 GB) | URL + API key |
+| Evidence files | Backblaze B2 (10 GB) | bucket + application key |
+| AI | Groq (LLM, Whisper) + Gemini (vision, embeddings) | API keys |
+| Sign-in | Firebase Auth (Spark) | web config + service account |
+
+The backend has been measured at about 200 MiB peak while parsing a 29-file case, so it fits the 500 MiB plan.
+
+---
+
+## 1. Prepare the services
+
+1. **MongoDB Atlas → Network Access:** allow `0.0.0.0/0`. FastAPI Cloud has no fixed outbound IP. Your database user and password still protect the database.
+2. **Backblaze B2:** a *private* bucket, plus an application key restricted to that bucket. You'll need the bucket name, endpoint, region, keyID and applicationKey.
+3. **Qdrant Cloud:** create the free cluster and copy its URL and API key. Verito creates its collection (`verito_evidence_hybrid_gemini768`) by itself.
+4. **Gemini:** one key from https://aistudio.google.com/apikey covers both vision and embeddings.
+
+## 2. Backend → FastAPI Cloud
+
+Deploy from a **fresh clone**, so local folders (`venv/`, `uploads/`, `.env`) are never uploaded:
+
+```bash
+git clone <your repo> verito-deploy
+cd verito-deploy/backend
+pip install "fastapi[standard]"
+fastapi login            # opens the browser
+fastapi deploy           # reads pyproject.toml → entrypoint app.main:app, dependencies, Python version
+```
+
+Then set the environment variables. Every key in `backend/.env.example` is listed; use `--secret` for credentials:
+
+```bash
+fastapi cloud env set --secret MONGODB_URI "mongodb+srv://…"
+fastapi cloud env set --secret JWT_SECRET "<64-byte hex>"
+fastapi cloud env set --secret GROQ_API_KEY "gsk_…"
+fastapi cloud env set --secret GEMINI_API_KEY "…"
+fastapi cloud env set --secret QDRANT_URL "https://….cloud.qdrant.io"
+fastapi cloud env set --secret QDRANT_API_KEY "…"
+fastapi cloud env set --secret FIREBASE_PROJECT_ID "…"
+fastapi cloud env set --secret FIREBASE_CLIENT_EMAIL "…"
+fastapi cloud env set --secret FIREBASE_PRIVATE_KEY "-----BEGIN PRIVATE KEY-----\n…"
+fastapi cloud env set STORAGE_BACKEND "s3"
+fastapi cloud env set S3_ENDPOINT "https://s3.us-west-004.backblazeb2.com"
+fastapi cloud env set S3_REGION "us-west-004"
+fastapi cloud env set S3_BUCKET "<your bucket name>"
+fastapi cloud env set --secret S3_ACCESS_KEY_ID "<keyID>"
+fastapi cloud env set --secret S3_SECRET_ACCESS_KEY "<applicationKey>"
+fastapi cloud env set FRONTEND_URL "https://<your-app>.vercel.app"
+fastapi cloud env set CORS_ORIGIN_REGEX "https://<your-app>-.*\.vercel\.app"
+fastapi cloud env set SAMPLE_CASE_ID "<id printed by publish_sample_case>"
+fastapi cloud env set UNLIMITED_EMAILS "<your sign-in email>"     # no daily limits for you
+fastapi deploy           # env changes apply on the next deployment
+```
+
+Check: `https://<your-api>.fastapicloud.dev/health` should return `"storage": "s3"` and `"sample_case": true`.
+
+**Sample case.** The "Try a sample case" button copies a finished case into the visitor's account. Publish one once, from any finished case. The template's files go to the bucket, so the deployed server can read them:
+
+```bash
+python -m scripts.publish_sample_case <investigation_id>    # prints SAMPLE_CASE_ID=inv_…
+```
+
+Re-publishing keeps the previous template while any user's sample copy still reads its files.
+
+## 3. Frontend → Vercel
+
+1. Import the repository in Vercel and set **Root Directory** to `verito_frontend`. The framework preset is detected automatically: Nitro writes `.vercel/output`.
+2. Add these environment variables (Production and Preview):
+   - `VITE_API_BASE_URL` = `https://<your-api>.fastapicloud.dev/api`
+   - `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID`
+3. Deploy.
+4. In **Firebase → Authentication → Settings → Authorized domains**, add `<your-app>.vercel.app`. Google sign-in needs this.
+
+Uploads go straight from the browser to the API, never through Vercel, so Vercel's 4.5 MB request limit does not apply.
+
+## 4. What free plans mean in practice
+
+- **Cold start.** The API scales to zero when idle. The landing and sign-in pages ping `/health` to wake it while the visitor reads, so the first request may still take a few seconds.
+- **Long runs.** If the server stops in the middle of a run, the Investigation tab shows **Resume**. Files already read and AI answers already received are reused.
+- **AI quotas.** One run is capped at `RUN_TOKEN_BUDGET` (150k tokens). When the budget runs low, the orchestrator skips the optional agents and says so. Gemini vision falls back to the models in `GEMINI_FALLBACK_MODELS` when one is overloaded.
+- **Fair use.** Every visitor shares your free Groq and Gemini quotas, so each account gets `MAX_RUNS_PER_DAY` investigation runs (3) and `MAX_QUESTIONS_PER_DAY` Ask Verito questions (40) in any 24 hours. The UI shows what is left and when more becomes available. Accounts in `UNLIMITED_EMAILS` are exempt. Set a limit to 0 to switch it off.
+- **Storage.** Each case is limited to `MAX_CASE_UPLOAD_MB` (100 MB) and each account to `MAX_USER_STORAGE_MB` (500 MB), to protect the 10 GB B2 allowance. Sample-case files are stored once and don't count.
+- **Shared links.** Read-only report links expire after at most `SHARE_MAX_DAYS` (30) days, and MongoDB removes them automatically.
+- Vercel Hobby is for non-commercial use. A portfolio project qualifies.

@@ -1,89 +1,104 @@
 """
 tests/test_embedding.py
 ------------------------
-Tests for the BAAI/bge-small-en-v1.5 embedding service.
+Embedding service: batching, normalisation, task types and retries — offline, with
+the HTTP client faked. One opt-in live check calls the real provider:
 
-Verifies:
-  - Model loads without error
-  - embed_texts returns correct shape (N, 384)
-  - embed_query uses BGE instruction prefix
-  - Semantic similarity: similar texts score higher than dissimilar texts
-  - Empty input returns empty list
-
-Run: pytest tests/test_embedding.py -v
+    RUN_LIVE_INTEGRATION=1 ./venv/Scripts/python.exe -m pytest tests/test_embedding.py
 """
 
+import math
+import os
+
+import pytest
+
+from app.services import embedding_service
 
 
-def test_embedding_model_loads():
-    """Test that the BAAI/bge-small-en-v1.5 model loads successfully."""
-    from app.services.embedding_service import _get_model
-    model = _get_model()
-    assert model is not None, "Embedding model should not be None"
-    print("  ✓ BAAI/bge-small-en-v1.5 loaded successfully")
+class _Response:
+    def __init__(self, status: int, payload: dict | None = None, headers: dict | None = None) -> None:
+        self.status_code, self._payload, self.headers, self.text = status, payload or {}, headers or {}, ""
+
+    def json(self) -> dict:
+        return self._payload
 
 
-def test_embedding_dimension():
-    """Test that embeddings have the correct 384-dimensional output."""
-    from app.services.embedding_service import embed_texts, EMBEDDING_DIMENSION
+class _Client:
+    """Records requests; answers 429 once, then vectors of the requested size."""
 
-    texts = ["A black car parked near a warehouse.", "Two suspects seen at the scene."]
-    embeddings = embed_texts(texts)
+    def __init__(self, calls: list, fail_first: bool = False, **_kwargs) -> None:
+        self.calls, self.fail_first = calls, fail_first
 
-    assert len(embeddings) == 2, f"Expected 2 embeddings, got {len(embeddings)}"
-    assert len(embeddings[0]) == EMBEDDING_DIMENSION, (
-        f"Expected dimension {EMBEDDING_DIMENSION}, got {len(embeddings[0])}"
-    )
-    assert len(embeddings[1]) == EMBEDDING_DIMENSION
-    print(f"  ✓ Embeddings shape: ({len(embeddings)}, {EMBEDDING_DIMENSION})")
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        return False
+
+    def post(self, url, headers=None, json=None):
+        self.calls.append(json)
+        if self.fail_first and len(self.calls) == 1:
+            return _Response(429, headers={"retry-after": "0"})
+        size = json["requests"][0]["outputDimensionality"]
+        return _Response(200, {"embeddings": [{"values": [3.0] + [4.0] + [0.0] * (size - 2)}
+                                              for _ in json["requests"]]})
 
 
-def test_embed_query_instruction_prefix():
-    """Test that embed_query produces a valid embedding (with BGE prefix)."""
-    from app.services.embedding_service import embed_query, EMBEDDING_DIMENSION
+@pytest.fixture
+def fake_gemini(monkeypatch):
+    import httpx
 
-    query_vec = embed_query("Who was seen near the warehouse?")
-    assert len(query_vec) == EMBEDDING_DIMENSION
-    assert any(v != 0.0 for v in query_vec), "Query embedding should not be all zeros"
-    print(f"  ✓ Query embedding dimension: {len(query_vec)}")
+    calls: list = []
+    settings = embedding_service.get_settings()
+    monkeypatch.setattr(settings, "embedding_provider", "gemini")
+    monkeypatch.setattr(settings, "gemini_api_key", "test-key")
+    monkeypatch.setattr(embedding_service, "_pace", lambda tokens: None)
+    monkeypatch.setattr(embedding_service.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(httpx, "Client", lambda **kw: _Client(calls, **kw))
+    return calls
+
+
+def test_documents_are_batched_and_normalised(fake_gemini):
+    vectors = embedding_service.embed_texts([f"chunk {i}" for i in range(120)])
+    assert len(vectors) == 120 and len(fake_gemini) == 3                       # batches of 50
+    assert all(r["taskType"] == "RETRIEVAL_DOCUMENT" for call in fake_gemini for r in call["requests"])
+    assert math.isclose(math.sqrt(sum(v * v for v in vectors[0])), 1.0)
+    assert vectors[0][:2] == [0.6, 0.8]
+
+
+def test_query_uses_query_task_and_retries_rate_limits(monkeypatch):
+    import httpx
+
+    calls: list = []
+    settings = embedding_service.get_settings()
+    monkeypatch.setattr(settings, "embedding_provider", "gemini")
+    monkeypatch.setattr(settings, "gemini_api_key", "test-key")
+    monkeypatch.setattr(embedding_service, "_pace", lambda tokens: None)
+    monkeypatch.setattr(embedding_service.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(httpx, "Client", lambda **kw: _Client(calls, fail_first=True, **kw))
+    vector = embedding_service.embed_query("who approved the orders?")
+    assert len(vector) == settings.embedding_dimension and len(calls) == 2      # 429, then success
+    assert calls[-1]["requests"][0]["taskType"] == "RETRIEVAL_QUERY"
 
 
 def test_empty_input_returns_empty_list():
-    """Test that empty input returns an empty list without error."""
-    from app.services.embedding_service import embed_texts
-
-    result = embed_texts([])
-    assert result == [], f"Expected [], got {result}"
-    print("  ✓ Empty input returns []")
+    assert embedding_service.embed_texts([]) == []
 
 
-def test_semantic_similarity():
-    """Test that semantically similar texts have higher cosine similarity."""
-    import math
-    from app.services.embedding_service import embed_texts
+def test_collection_suffix_names_provider_and_dimension(monkeypatch):
+    settings = embedding_service.get_settings()
+    monkeypatch.setattr(settings, "embedding_provider", "gemini")
+    monkeypatch.setattr(settings, "embedding_dimension", 768)
+    assert embedding_service.collection_suffix() == "gemini768"
 
-    def cosine_similarity(v1: list[float], v2: list[float]) -> float:
-        dot = sum(a * b for a, b in zip(v1, v2))
-        mag1 = math.sqrt(sum(a * a for a in v1))
-        mag2 = math.sqrt(sum(b * b for b in v2))
-        return dot / (mag1 * mag2) if mag1 and mag2 else 0.0
 
-    texts = [
-        "A black sedan was parked near the crime scene.",       # similar to query
-        "The suspect was wearing a blue jacket.",               # somewhat related
-        "The recipe requires two cups of flour and one egg.",   # unrelated
-    ]
-    query = ["black vehicle spotted at the location"]
-
-    all_texts = query + texts
-    embeddings = embed_texts(all_texts)
-
-    query_vec = embeddings[0]
-    sim_similar = cosine_similarity(query_vec, embeddings[1])
-    sim_unrelated = cosine_similarity(query_vec, embeddings[3])
-
-    assert sim_similar > sim_unrelated, (
-        f"Similar text ({sim_similar:.4f}) should score higher than "
-        f"unrelated text ({sim_unrelated:.4f})"
-    )
-    print(f"  ✓ Similar: {sim_similar:.4f} > Unrelated: {sim_unrelated:.4f}")
+@pytest.mark.integration
+@pytest.mark.skipif(os.getenv("RUN_LIVE_INTEGRATION") != "1", reason="set RUN_LIVE_INTEGRATION=1 to call the API")
+def test_live_semantic_similarity():
+    texts = ["A black sedan was parked near the crime scene.",
+             "The recipe requires two cups of flour and one egg."]
+    query = embedding_service.embed_query("black vehicle spotted at the location")
+    similar, unrelated = embedding_service.embed_texts(texts)
+    dot = lambda a, b: sum(x * y for x, y in zip(a, b))  # noqa: E731
+    assert len(query) == embedding_service.dimension()
+    assert dot(query, similar) > dot(query, unrelated)

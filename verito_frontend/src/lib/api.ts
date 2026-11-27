@@ -6,10 +6,23 @@
  */
 
 import { getToken, clearToken } from "./auth-store";
-import type { FinalReport } from "./investigation";
+import type {
+  ActivityEntry,
+  AgentStatus,
+  CaseStatus,
+  FinalReport,
+  ReviewDecision,
+  RunInfo,
+  ShareLink,
+  Usage,
+} from "./investigation";
 
-export const API_BASE_URL =
-  (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "http://localhost:8000/api";
+export const API_BASE_URL = (
+  (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "http://localhost:8000/api"
+).replace(/\/$/, "");
+
+/** The backend origin (without /api), for the health check. */
+export const API_ORIGIN = API_BASE_URL.replace(/\/api$/, "");
 
 export class ApiError extends Error {
   constructor(
@@ -21,54 +34,118 @@ export class ApiError extends Error {
   }
 }
 
+function authHeaders(): Record<string, string> {
+  const token = getToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+async function errorDetail(res: Response): Promise<string> {
+  let detail = `HTTP ${res.status}`;
+  try {
+    const err = await res.json();
+    // FastAPI validation errors (422) return a list of { msg } objects.
+    detail = Array.isArray(err.detail)
+      ? err.detail.map((d: { msg?: string }) => d.msg ?? "").join("; ")
+      : (err.detail ?? detail);
+  } catch {
+    // Non-JSON error body — keep the HTTP status text.
+  }
+  return detail;
+}
+
+function handleAuthFailure(res: Response, path: string): void {
+  const isLoginAttempt =
+    path === "/auth/login" || path === "/auth/signup" || path === "/auth/google";
+  if (res.status === 401 && !isLoginAttempt) {
+    clearToken();
+    window.location.href = "/auth";
+  }
+}
+
 async function request<T>(
   method: string,
   path: string,
   body?: unknown,
   isFormData?: boolean,
 ): Promise<T> {
-  const token = getToken();
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = authHeaders();
+  if (body && !isFormData) headers["Content-Type"] = "application/json";
 
-  if (token) {
-    headers["Authorization"] = `Bearer ${token}`;
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE_URL}${path}`, {
+      method,
+      headers,
+      body: isFormData ? (body as FormData) : body ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new ApiError(
+      0,
+      "The server could not be reached. It may be waking up — try again in a moment.",
+    );
   }
-  if (body && !isFormData) {
-    headers["Content-Type"] = "application/json";
-  }
-
-  const res = await fetch(`${API_BASE_URL}${path}`, {
-    method,
-    headers,
-    body: isFormData ? (body as FormData) : body ? JSON.stringify(body) : undefined,
-  });
-
-  const isLoginAttempt =
-    path === "/auth/login" || path === "/auth/signup" || path === "/auth/google";
-
-  if ((res.status === 401 || res.status === 403) && !isLoginAttempt) {
-    // Token expired or revoked - clear it
-    clearToken();
-    window.location.href = "/auth";
-  }
-
-  if (!res.ok) {
-    let detail = `HTTP ${res.status}`;
-    try {
-      const err = await res.json();
-      // FastAPI validation errors (422) return a list of { msg } objects.
-      detail = Array.isArray(err.detail)
-        ? err.detail.map((d: { msg?: string }) => d.msg ?? "").join("; ")
-        : (err.detail ?? detail);
-    } catch {
-      // Non-JSON error body — keep the HTTP status text.
-    }
-    throw new ApiError(res.status, detail);
-  }
-
+  handleAuthFailure(res, path);
+  if (!res.ok) throw new ApiError(res.status, await errorDetail(res));
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
 }
+
+/** Read a text/event-stream response line by line, calling `onData` with each parsed JSON event. */
+export async function readEventStream(
+  res: Response,
+  onData: (data: Record<string, unknown>, id?: string) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  if (!res.body) return;
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let lastId: string | undefined;
+  while (!signal?.aborted) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop() ?? "";
+    for (const line of lines) {
+      if (line.startsWith("id: ")) lastId = line.slice(4).trim();
+      if (!line.startsWith("data: ")) continue; // skips ": keep-alive" comments
+      try {
+        onData(JSON.parse(line.slice(6)), lastId);
+      } catch {
+        // ignore a malformed event
+      }
+    }
+  }
+}
+
+// ── Health ─────────────────────────────────────────────────────────────────────
+
+export interface HealthResponse {
+  status: string;
+  version: string;
+  storage: string;
+  parser: string;
+  embeddings: string;
+  model: string;
+  sample_case?: boolean;
+}
+
+export const healthApi = {
+  /** Wakes a scaled-to-zero backend; resolves null when it is unreachable. */
+  ping: async (timeoutMs = 60000): Promise<HealthResponse | null> => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(`${API_ORIGIN}/health`, { signal: controller.signal });
+      return res.ok ? ((await res.json()) as HealthResponse) : null;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  },
+};
 
 // ── Auth ───────────────────────────────────────────────────────────────────────
 
@@ -103,29 +180,113 @@ export const investigationsApi = {
 
   delete: (id: string) => request<void>("DELETE", `/investigations/${id}`),
 
-  update: (id: string, data: { title?: string; pinned?: boolean }) =>
+  update: (id: string, data: { title?: string; pinned?: boolean; prompt?: string }) =>
     request<InvestigationListItem>("PATCH", `/investigations/${id}`, data),
 
   rename: (id: string, title: string) =>
     request<InvestigationListItem>("PATCH", `/investigations/${id}`, { title }),
+
+  startRun: (id: string, reviewPlan: boolean) =>
+    request<RunInfo>("POST", `/investigations/${id}/run`, { review_plan: reviewPlan }),
+
+  resumeRun: (id: string) => request<RunInfo>("POST", `/investigations/${id}/run/resume`),
+
+  cancelRun: (id: string) => request<RunInfo>("POST", `/investigations/${id}/run/cancel`),
+
+  approvePlan: (id: string, hypotheses?: string[], objective?: string) =>
+    request<RunInfo>("POST", `/investigations/${id}/plan/approve`, { hypotheses, objective }),
+
+  /** The user's sample case (copied from the published template on first use). */
+  openSample: () => request<InvestigationResponse>("POST", "/investigations/sample"),
+
+  activity: (id: string) => request<ActivityEntry[]>("GET", `/investigations/${id}/activity`),
+};
+
+// ── Usage ──────────────────────────────────────────────────────────────────────
+
+export const usageApi = {
+  get: () => request<Usage>("GET", "/usage"),
 };
 
 // ── Evidence ───────────────────────────────────────────────────────────────────
 
+export interface EvidenceText {
+  id: string;
+  name: string;
+  kind: string;
+  sha256: string;
+  status: string;
+  text: string;
+  truncated: boolean;
+  download_url?: string | null;
+}
+
 export const evidenceApi = {
-  upload: (investigationId: string, files: File[]): Promise<EvidenceItemResponse[]> => {
-    const formData = new FormData();
-    files.forEach((f) => formData.append("files", f));
-    return request<EvidenceItemResponse[]>(
-      "POST",
-      `/evidence/upload/${investigationId}`,
-      formData,
-      true,
-    );
-  },
+  /** Upload with progress (XMLHttpRequest reports upload progress; fetch does not). */
+  upload: (
+    investigationId: string,
+    files: File[],
+    onProgress?: (fraction: number) => void,
+  ): Promise<EvidenceItemResponse[]> =>
+    new Promise((resolve, reject) => {
+      const form = new FormData();
+      files.forEach((f) => form.append("files", f));
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", `${API_BASE_URL}/evidence/upload/${investigationId}`);
+      const token = getToken();
+      if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable) onProgress?.(e.loaded / e.total);
+      };
+      xhr.onload = () => {
+        let body: unknown = null;
+        try {
+          body = JSON.parse(xhr.responseText);
+        } catch {
+          body = null;
+        }
+        if (xhr.status >= 200 && xhr.status < 300) resolve(body as EvidenceItemResponse[]);
+        else {
+          const detail = (body as { detail?: unknown } | null)?.detail;
+          reject(
+            new ApiError(
+              xhr.status,
+              typeof detail === "string" ? detail : `Upload failed (HTTP ${xhr.status})`,
+            ),
+          );
+        }
+      };
+      xhr.onerror = () =>
+        reject(new ApiError(0, "Upload failed — the server could not be reached."));
+      xhr.send(form);
+    }),
 
   list: (investigationId: string) =>
     request<EvidenceItemResponse[]>("GET", `/evidence/${investigationId}`),
+
+  view: (investigationId: string, evidenceId: string) =>
+    request<EvidenceText>("GET", `/evidence/${investigationId}/${evidenceId}`),
+
+  remove: (investigationId: string, evidenceId: string) =>
+    request<{ deleted: boolean }>("DELETE", `/evidence/${investigationId}/${evidenceId}`),
+
+  /** Download the original file (signed storage link when available, else through the API). */
+  download: async (
+    investigationId: string,
+    evidenceId: string,
+    name: string,
+    signedUrl?: string | null,
+  ) => {
+    if (signedUrl) {
+      window.open(signedUrl, "_blank", "noopener");
+      return;
+    }
+    const res = await fetch(`${API_BASE_URL}/evidence/${investigationId}/${evidenceId}/file`, {
+      headers: authHeaders(),
+    });
+    if (!res.ok) throw new ApiError(res.status, await errorDetail(res));
+    saveBlob(await res.blob(), name);
+  },
 };
 
 // ── Chat ───────────────────────────────────────────────────────────────────────
@@ -134,30 +295,99 @@ export const chatApi = {
   send: (investigationId: string, text: string) =>
     request<ChatMessageResponse[]>("POST", `/chat/${investigationId}`, { text }),
 
+  /** Permanently delete the conversation (the case and its report are kept). */
+  clear: (investigationId: string) => request<void>("DELETE", `/chat/${investigationId}`),
+
+  /** Stream an answer: onDelta receives text pieces; resolves with the saved [question, answer]. */
+  stream: async (
+    investigationId: string,
+    text: string,
+    onDelta: (piece: string) => void,
+  ): Promise<ChatMessageResponse[]> => {
+    const res = await fetch(`${API_BASE_URL}/chat/${investigationId}/stream`, {
+      method: "POST",
+      headers: {
+        ...authHeaders(),
+        "Content-Type": "application/json",
+        Accept: "text/event-stream",
+      },
+      body: JSON.stringify({ text }),
+    });
+    handleAuthFailure(res, "/chat");
+    if (!res.ok) throw new ApiError(res.status, await errorDetail(res));
+    let saved: ChatMessageResponse[] = [];
+    let failure = "";
+    await readEventStream(res, (data) => {
+      if (typeof data.delta === "string") onDelta(data.delta);
+      if (data.done) saved = data.messages as ChatMessageResponse[];
+      if (typeof data.error === "string") failure = data.error;
+    });
+    if (failure) throw new ApiError(500, failure);
+    return saved;
+  },
+
   history: (investigationId: string) =>
     request<ChatMessageResponse[]>("GET", `/chat/${investigationId}`),
+
+  transcribe: (audio: Blob) => {
+    const form = new FormData();
+    form.append("audio", audio, "voice.webm");
+    return request<{ text: string }>("POST", "/chat/transcribe", form, true);
+  },
 };
 
 // ── Reports ────────────────────────────────────────────────────────────────────
 
 export type ReportFormat = "pdf" | "docx" | "json";
 
+function saveBlob(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const link = Object.assign(document.createElement("a"), { href: url, download: name });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function downloadFile(path: string, fallbackName: string): Promise<void> {
+  const res = await fetch(`${API_BASE_URL}${path}`, { headers: authHeaders() });
+  if (!res.ok) throw new ApiError(res.status, "Could not download the report.");
+  const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1];
+  saveBlob(await res.blob(), name ?? fallbackName);
+}
+
 export const reportsApi = {
   /** Download the saved report as a file (triggers the browser's save dialog). */
-  download: async (investigationId: string, format: ReportFormat): Promise<void> => {
-    const res = await fetch(`${API_BASE_URL}/reports/${investigationId}/export/${format}`, {
-      headers: { Authorization: `Bearer ${getToken() ?? ""}` },
-    });
-    if (!res.ok) throw new ApiError(res.status, "Could not download the report.");
-    const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1];
-    const url = URL.createObjectURL(await res.blob());
-    const link = Object.assign(document.createElement("a"), {
-      href: url,
-      download: name ?? `report.${format}`,
-    });
-    link.click();
-    URL.revokeObjectURL(url);
-  },
+  download: (investigationId: string, format: ReportFormat) =>
+    downloadFile(`/reports/${investigationId}/export/${format}`, `report.${format}`),
+
+  review: (investigationId: string, findingId: string, decision: ReviewDecision | "", note = "") =>
+    request<{ finding_id: string; review: unknown }>(
+      "PUT",
+      `/reports/${investigationId}/findings/${findingId}/review`,
+      { decision, note },
+    ),
+};
+
+// ── Read-only links ────────────────────────────────────────────────────────────
+
+export interface SharedReport {
+  case_title: string;
+  expires_at: string;
+  shared_by: string;
+  report: FinalReport;
+}
+
+export const sharesApi = {
+  create: (investigationId: string, days: number) =>
+    request<ShareLink>("POST", `/reports/${investigationId}/shares`, { days }),
+  list: (investigationId: string) =>
+    request<ShareLink[]>("GET", `/reports/${investigationId}/shares`),
+  revoke: (investigationId: string, token: string) =>
+    request<void>("DELETE", `/reports/${investigationId}/shares/${token}`),
+  /** Public: no sign-in needed. */
+  open: (token: string) => request<SharedReport>("GET", `/shared/${token}`),
+  download: (token: string, format: ReportFormat) =>
+    downloadFile(`/shared/${token}/export/${format}`, `report.${format}`),
+  url: (token: string) => `${window.location.origin}/shared/${token}`,
 };
 
 // ── Types (mirroring backend schemas) ─────────────────────────────────────────
@@ -179,8 +409,9 @@ export interface UserResponse {
 export interface InvestigationListItem {
   id: string;
   title: string;
-  status: "processing" | "complete" | "failed";
+  status: CaseStatus;
   pinned: boolean;
+  sample?: boolean;
   created_at: string;
 }
 
@@ -188,13 +419,15 @@ export interface InvestigationResponse {
   id: string;
   title: string;
   prompt: string;
-  status: "processing" | "complete" | "failed";
+  status: CaseStatus;
   pinned: boolean;
+  sample?: boolean;
   created_at: string;
   evidence: EvidenceItemResponse[];
   runs: AgentRunResponse[];
   report?: FinalReport;
   chat: ChatMessageResponse[];
+  run: RunInfo;
 }
 
 export interface EvidenceItemResponse {
@@ -202,13 +435,19 @@ export interface EvidenceItemResponse {
   name: string;
   kind: "doc" | "image" | "audio" | "text" | "chat" | "map" | "video";
   size?: number;
+  sha256?: string;
+  status?: string;
+  records?: number;
+  notes?: string[];
+  shared?: boolean;
 }
 
 export interface AgentRunResponse {
   id: string;
-  status: "idle" | "running" | "done" | "completed_with_warnings" | "failed" | "blocked";
+  status: AgentStatus;
   lines: { kind: string; text: string }[];
   summary: string[];
+  reason?: string;
 }
 
 export interface ChatMessageResponse {

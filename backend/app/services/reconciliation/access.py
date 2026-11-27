@@ -27,6 +27,7 @@ from app.services.reconciliation.base import Observation, day, plural
 NAME = "Access and activity logs"
 _FAILED = re.compile(r"fail|denied|invalid|reject|locked|error|unauthori[sz]ed|bad password", re.IGNORECASE)
 _SUCCESS = re.compile(r"success|succeeded|ok\b|allowed|granted|accepted|passed", re.IGNORECASE)
+_RESET = re.compile(r"password[_ -]?reset|reset[_ -]?password|unlock", re.IGNORECASE)
 _SIGN_IN = re.compile(r"log\s?-?in|logon|sign\s?-?in|auth", re.IGNORECASE)
 _SENSITIVE = re.compile(r"download|export|copy|delete|remove|transfer|upload|privilege|grant|disable|"
                         r"reset|modify|change|approve|release", re.IGNORECASE)
@@ -81,6 +82,24 @@ def _failed_then_success(case: Case) -> list[Observation]:
             elif _SUCCESS.search(outcome) and len(failures) >= _FAILURE_RUN:
                 name = _account_name(case, key)
                 sources = sorted({r.role("ip") or r.role("target") for r in failures + [record]} - {""})
+                if _RESET.search(outcome):
+                    # failures resolved by a password reset / unlock: the routine way a forgotten password is fixed
+                    observations.append(Observation(
+                        title=f"{plural(len(failures), 'failed sign-in')} on {name} were followed by a password reset",
+                        detail=(f"The logs show {plural(len(failures), 'failed attempt')} for {name} between "
+                                f"{failures[0].when.display()} and {failures[-1].when.display()}, then a "
+                                f"{record.role('action').lower() or 'reset'} at {record.when.display()}"
+                                + (f" (from {', '.join(sources)})." if sources else ".")),
+                        severity="low", category="Account access", records=[*failures, record], subjects=[key],
+                        basis="documented", rule="access.failed_then_success",
+                        why="A few failed attempts resolved by a password reset is usually a forgotten password; "
+                            "it matters only if the reset was not requested by the account owner.",
+                        question=f"Was the password reset for {name} requested by its owner?",
+                        verify=["Check the IT ticket or helpdesk record for the reset."],
+                        qualifiers=["Resolved by a password reset, the routine fix for a forgotten password."],
+                    ))
+                    failures = []
+                    continue
                 observations.append(Observation(
                     title=f"{plural(len(failures), 'failed sign-in')} on {name} were followed by a successful one",
                     detail=(f"The logs show {plural(len(failures), 'failed attempt')} for {name} between "

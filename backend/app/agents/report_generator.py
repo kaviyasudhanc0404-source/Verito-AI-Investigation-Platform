@@ -4,12 +4,17 @@ agents/report_generator.py
 Agent 07 — Report Generator.
 
 Writes the final report for readers with no technical or legal background. The
-sections adapt to the case — anything with no content is left out:
+sections adapt to the case — anything with no content is left out.
 
-  title · status · summary · executive summary (what the records establish / suggest /
-  leave uncertain / what to verify next) · at a glance · scope · findings · reconciliation
-  results · key events · people · connections · open questions · next steps ·
-  evidence inventory · limitations · methodology · quality status
+Reader-facing (what the screen and the exports lead with):
+  title · risk level · bottom line (summary) · key figures · key findings (each with the
+  Challenger's alternative explanation) · hypotheses tested · people of interest · key
+  events · recommended actions · open questions
+Analyst detail / appendix:
+  executive summary · scope · reconciliation · connections · evidence inventory (with
+  SHA-256 fingerprints) · limitations · method & criteria · items reviewed but not reported
+Internal (shown in the Run Inspector, not in the report body):
+  processing notes (AI fallbacks, timezone assumptions …) · diagnostics · run budget
 
 Findings come only from the Finding Validator, so every one is cited, re-checked
 and graded. The LLM adds only the wording a reader needs: a title, one scope
@@ -29,7 +34,7 @@ from app.agents.subject_analyzer import INVOLVEMENT_CRITERIA
 from app.agents.timeline_builder import CATEGORY_WEIGHT
 from app.core.config import get_settings
 from app.services.case_model import Case
-from app.services.llm_service import chat_completion_json, failure_reason
+from app.services.llm_service import ContextTooLargeError, chat_completion_json, failure_reason
 from app.services.records import kind_name
 from app.services.reconciliation import SEVERITY_CRITERIA, adapters_used
 from app.services.report_service import save_report
@@ -78,6 +83,10 @@ async def run(ctx: PipelineContext, agent: AgentRun) -> AgentResult:
     validator, timeline = outputs.get("validator", {}), outputs.get("timeline", {})
     linker, subjects = outputs.get("linker", {}), outputs.get("subject", {})
     findings = [{k: f.get(k) for k in _FINDING_KEYS} for f in validator.get("findings", [])]
+    challenges = outputs.get("challenger", {}).get("challenges", {})
+    for finding in findings:
+        finding["challenge"] = challenges.get(finding["id"])
+    hypotheses = outputs.get("researcher", {}).get("hypotheses", [])
     flags = [f for f in findings if f["source"] == "rule"]
     people = subjects.get("persons", [])
     focus = _focus(case, validator.get("findings", []))
@@ -92,14 +101,24 @@ async def run(ctx: PipelineContext, agent: AgentRun) -> AgentResult:
         await agent.fallback(f"AI writing unavailable ({problem}) — report written from the rule-based findings.")
     generated_by = "rules" if problem else "ai"
 
-    limitations = _limitations(ctx, case, generated_by)
+    limitations, processing_notes = _limitations(ctx, case, generated_by)
+    executive = _executive_summary(findings, people, limitations, narrative["caveat"])
+    glance = _at_a_glance(case, flags, people, timeline, focus)
     report = {
         "title": narrative["title"],
         "status": "partial" if gate["status"] == "partial" else "final",
+        "risk_level": _risk_level(flags),
         "summary": _summary(case, flags, focus, narrative["scope"], narrative["caveat"]),
-        "executive_summary": _executive_summary(findings, people, limitations, narrative["caveat"]),
+        "key_figures": _key_figures(case, flags, people, timeline, glance),
+        "actions": _unique([*narrative["next_steps"], *executive["verify_next"]])[:8],
+        "plan": {k: ctx.plan.get(k) for k in ("case_type", "objective", "focus", "source", "edited") if ctx.plan.get(k)},
+        "hypotheses": [{**{k: h.get(k) for k in ("id", "statement", "verdict", "confidence", "summary", "findings",
+                                                  "refs", "note")},
+                        "citations": [{"ref": c["ref"], "text": c["quote"]} for c in h.get("citations", [])]}
+                       for h in hypotheses],
+        "executive_summary": executive,
         "metadata": _metadata(ctx, case, timeline, generated_by),
-        "at_a_glance": _at_a_glance(case, flags, people, timeline, focus),
+        "at_a_glance": glance,
         "scope": _scope(case, narrative["scope"], timeline, ctx.prompt),
         "findings": findings,
         "reconciliation": _reconciliation(case, flags, linker),
@@ -113,7 +132,9 @@ async def run(ctx: PipelineContext, agent: AgentRun) -> AgentResult:
         "next_steps": narrative["next_steps"],
         "evidence": _evidence_inventory(ctx, case),
         "limitations": limitations,
+        "processing_notes": processing_notes,
         "methodology": _methodology(case, subjects),
+        "criteria": _criteria(subjects),
         "quality": gate,
         "withheld": validator.get("rejected", []),
         "diagnostics": ctx.diagnostics,
@@ -134,23 +155,38 @@ async def run(ctx: PipelineContext, agent: AgentRun) -> AgentResult:
 
 async def _narrative(prompt: str, case: Case, findings: list[dict], people: list[dict], key_events: list[dict],
                      rules: dict, period: str) -> tuple[dict, str]:
-    """Return (narrative, problem). `problem` is empty when the LLM narrative was used."""
-    context = {
-        "investigation_question": prompt or "Not specified — review the evidence for anything that needs attention.",
-        "evidence_files": [f"{e.evidence_id}: {e.filename}" for e in case.evidence],
-        "findings": [{k: f[k] for k in ("id", "title", "detail", "severity", "claim")} for f in findings],
-        "people": [{"name": p["name"], "role": p["role"], "involvement": p["involvement"]} for p in people[:10]],
-        "period": period or "not determined",
-        "key_events": [f"{e['date']} {e['time']}".strip() + f": {e['event']}" for e in key_events[:20]],
-    }
-    try:
-        reply = await chat_completion_json(
-            [{"role": "system", "content": _SYSTEM_PROMPT},
-             {"role": "user", "content": json.dumps(context, ensure_ascii=False)}],
-            temperature=0.2, max_tokens=2000, reasoning_effort="medium", purpose="report.narrative", schema=_Narrative,
-        )
-    except Exception as exc:
-        return rules, failure_reason(exc)
+    """Return (narrative, problem). `problem` is empty when the LLM narrative was used.
+
+    The context is kept compact (large cases have hundreds of events and long finding details); if the
+    provider still says the request is too large — small tokens-per-minute plans — it is retried with
+    less detail before falling back to the rule-based wording."""
+    rule_findings = [f for f in findings if f["source"] == "rule"] + [f for f in findings if f["source"] != "rule"]
+    reply, problem = None, ""
+    for limit, detail in ((15, 260), (8, 0)):
+        context = {
+            "investigation_question": prompt or "Not specified — review the evidence for anything that needs attention.",
+            "evidence_files": [f"{e.evidence_id}: {e.filename}" for e in case.evidence][:40],
+            "findings": [{"id": f["id"], "title": f["title"], "severity": f["severity"], "claim": f["claim"],
+                          **({"detail": _clean(f["detail"], detail)} if detail else {})} for f in rule_findings[:limit]],
+            "people": [{"name": p["name"], "role": p["role"], "involvement": p["involvement"]} for p in people[:8]],
+            "period": period or "not determined",
+            "key_events": [_clean(f"{e['date']} {e['time']}".strip() + f": {e['event']}", 160)
+                           for e in key_events[:limit]],
+        }
+        try:
+            reply = await chat_completion_json(
+                [{"role": "system", "content": _SYSTEM_PROMPT},
+                 {"role": "user", "content": json.dumps(context, ensure_ascii=False)}],
+                temperature=0.2, max_tokens=1500, reasoning_effort="medium", purpose="report.narrative",
+                schema=_Narrative,
+            )
+            break
+        except ContextTooLargeError as exc:
+            problem = failure_reason(exc)
+        except Exception as exc:
+            return rules, failure_reason(exc)
+    if reply is None:
+        return rules, problem
 
     scope, caveat = _clean(reply["scope"], 300), _clean(reply["caveat"], 300)
     if not scope or not caveat or ACCUSATORY.search(f"{scope} {caveat} {reply['title']}"):
@@ -207,16 +243,52 @@ def _executive_summary(findings: list[dict], people: list[dict], limitations: li
 # ── Deterministic sections ────────────────────────────────────────────────────
 
 def _key_events(events: list[dict], flags: list[dict]) -> list[dict]:
-    """The events a reader needs: weighted by type and by records cited in findings, shown in date order."""
+    """The events a reader needs, in date order: the most significant ones (weighted by type and by records
+    cited in findings, a few per day and per type so one busy pattern cannot fill the list), then the best
+    remaining event of each month so the whole period is covered — including late events such as an audit."""
     cited = {record for f in flags for record in f.get("records") or []}
     scored = []
     for index, event in enumerate(events):
         in_finding = bool(cited & set(event.get("records", [])))
         if event["category"] == "Access" and not in_finding and "(" not in event["event"]:
             continue                                   # routine sign-in / sign-out
-        scored.append((CATEGORY_WEIGHT.get(event["category"], 1) + 3 * in_finding, index, event))
-    chosen = sorted(scored, key=lambda item: (-item[0], item[1]))[:_MAX_EVENTS]
-    return [event for _, _, event in sorted(chosen, key=lambda item: item[1])]
+        weight = CATEGORY_WEIGHT.get(event["category"], 1) + 3 * in_finding + (event["category"] == "Document")
+        scored.append((weight, index, event))
+    ranked = sorted(scored, key=lambda item: (-item[0], item[1]))
+
+    chosen: dict[int, dict] = {}
+    per_day = Counter()
+
+    def take(index: int, event: dict, day_cap: int = 2) -> bool:
+        if index in chosen or per_day[event["date"]] >= day_cap:
+            return False
+        chosen[index] = event
+        per_day[event["date"]] += 1
+        return True
+
+    # 1. where each red flag starts and ends (first and last event resting on its records)
+    in_order = sorted(scored, key=lambda item: item[1])
+    for flag in flags:
+        records = set(flag.get("records") or [])
+        hits = [(index, event) for _, index, event in in_order if records & set(event.get("records", []))]
+        for index, event in (hits[:1] + hits[-1:]) if len(chosen) < _MAX_EVENTS * 2 // 5 else []:
+            take(index, event)
+    # 2. what the documents record happening (audit notices, counts, statements, meetings)
+    documents = [(i, e) for _, i, e in ranked if e["category"] == "Document"]
+    step = max(1, len(documents) // 12)
+    for index, event in sorted(documents[::step][:12]):
+        take(index, event)
+    by_month: dict[str, list[tuple[int, dict]]] = {}
+    for _, index, event in ranked:
+        by_month.setdefault(str(event.get("when", ""))[:7], []).append((index, event))
+    while len(chosen) < _MAX_EVENTS and any(by_month.values()):   # 3. the best remaining event of every month
+        for month in sorted(by_month):
+            bucket = by_month[month]
+            while bucket and not take(*bucket.pop(0)):
+                pass
+            if len(chosen) >= _MAX_EVENTS:
+                break
+    return [chosen[index] for index in sorted(chosen)]
 
 
 def _at_a_glance(case: Case, flags: list[dict], people: list[dict], timeline: dict, focus: tuple[str, str]) -> list[dict]:
@@ -304,12 +376,19 @@ def _evidence_inventory(ctx: PipelineContext, case: Case) -> list[dict]:
             "id": evidence_id, "name": name, "description": f"{label} — {contents}" if contents else label,
             "status": info.get("status", "indexed"), "records": info.get("records", 0), "chunks": info.get("chunks", 0),
             "notes": ([info["error"]] if info.get("error") else []) + list(info.get("warnings", [])),
+            "sha256": info.get("sha256", ""),
         })
     return inventory
 
 
-def _limitations(ctx: PipelineContext, case: Case, generated_by: str) -> list[str]:
-    outputs, notes = ctx.outputs, []
+def _limitations(ctx: PipelineContext, case: Case, generated_by: str) -> tuple[list[str], list[str]]:
+    """(limitations a reader must know about, internal processing notes for the Run Inspector)."""
+    outputs, notes, internal = ctx.outputs, [], []
+    for diag in ctx.diagnostics.values():
+        if diag.get("status") == "failed":
+            notes.append(f"Part of the analysis ({diag['name']}) could not be completed, so the sections that "
+                         "depend on it may be incomplete.")
+            internal.append(f"The {diag['name']} step failed: {diag.get('reason') or 'unexpected error'}.")
     files = outputs.get("collector", {}).get("files", {})
     unread = [f"{eid} ({info.get('filename', '')})" for eid, info in files.items() if not info["status"].startswith("indexed")]
     if unread:
@@ -319,21 +398,26 @@ def _limitations(ctx: PipelineContext, case: Case, generated_by: str) -> list[st
         notes.append(f"Text in {', '.join(ocr)} was read with OCR and may contain recognition errors.")
     fallback = outputs.get("analyzer", {}).get("chunks", {}).get("fallback", 0)
     if fallback:
-        notes.append(f"{fallback} document section(s) were analysed with rules only because the AI service did not respond.")
+        internal.append(f"{fallback} document section(s) were analysed with rules only because the AI service did not respond.")
     counts = outputs.get("timeline", {}).get("counts", {})
     if counts.get("unzoned") and case.offset is not None:
-        notes.append(f"{counts['unzoned']} timed event(s) state no timezone; they were ordered assuming the case's main timezone.")
+        internal.append(f"{counts['unzoned']} timed event(s) state no timezone; they were ordered assuming the case's main timezone.")
     if counts.get("approximate"):
         notes.append(f"{counts['approximate']} event date(s) are approximate (marked ~).")
     if counts.get("left_out"):
-        notes.append(f"{counts['left_out']} reference date(s) far outside the period of activity are not shown on the timeline.")
+        internal.append(f"{counts['left_out']} reference date(s) far outside the period of activity are not shown on the timeline.")
     withheld = outputs.get("validator", {}).get("rejected", [])
     if withheld:
-        notes.append(f"{len(withheld)} candidate finding(s) failed validation and were withheld.")
+        notes.append(f"{len(withheld)} possible issue(s) were reviewed but not reported because the evidence did not "
+                     "fully support them (listed in the appendix).")
     notes += outputs.get("validator", {}).get("quality", {}).get("reasons", [])
     if generated_by == "rules":
-        notes.append("The title, questions and next steps were written from the rules because the AI writing service was unavailable.")
-    return _unique(notes)
+        internal.append("The title, questions and next steps were written from the rules because the AI writing service was unavailable.")
+    for agent_id in ("researcher", "challenger"):
+        diag = ctx.diagnostics.get(agent_id, {})
+        if diag.get("status") == "skipped" and diag.get("reason"):
+            internal.append(f"{diag['name']}: {diag['reason']}")
+    return _unique(notes), _unique(internal)
 
 
 def _metadata(ctx: PipelineContext, case: Case, timeline: dict, generated_by: str) -> dict:
@@ -348,25 +432,53 @@ def _metadata(ctx: PipelineContext, case: Case, timeline: dict, generated_by: st
     }
 
 
-def _methodology(case: Case, subjects: dict) -> list[str]:
-    settings = get_settings()
-    checks = ", ".join(["generic consistency checks (conflicting values, duplicates, chronology, missing records)",
-                        *adapters_used(case)])
+def _risk_level(flags: list[dict]) -> str:
+    severities = {f["severity"] for f in flags}
+    return next((level for level in ("high", "medium", "low") if level in severities), "none")
+
+
+def _key_figures(case: Case, flags: list[dict], people: list[dict], timeline: dict, glance: list[dict]) -> list[dict]:
+    """At most four numbers a reader takes in at a glance."""
+    counts = Counter(f["severity"] for f in flags)
+    figures = [{"label": "Issues found", "value": str(len(flags)),
+                "hint": " · ".join(f"{counts[s]} {s}" for s in ("high", "medium", "low") if counts[s]) or "none"}]
+    value = next((g for g in glance if g["label"].startswith("Value of")), None)
+    if value:
+        amount, _, rest = value["value"].partition(" across ")
+        figures.append({"label": value["label"], "value": amount, "hint": f"across {rest}" if rest else ""})
+    review = [p["name"] for p in people if p.get("involvement") == "High"]
+    figures.append({"label": "People to review", "value": str(len(review)), "hint": ", ".join(review[:3])})
+    figures.append({"label": "Evidence analysed", "value": f"{len(case.evidence)} files",
+                    "hint": timeline.get("window") or f"{len(case.records)} records"})
+    return figures[:4]
+
+
+def _criteria(subjects: dict) -> list[str]:
+    """How severity, confidence and involvement are graded (analyst appendix)."""
     return [
-        "Text was extracted from every file (Docling for documents, OCR for images, speech-to-text for audio); "
-        "each file's processing status is listed in the evidence inventory.",
-        "Structured rows were read field by field, and each finding cites the exact rows it rests on.",
-        f"Cross-checks applied: {checks}.",
-        "Every finding was re-checked against its sources before inclusion: identifiers, amounts and dates must "
-        "appear in the cited files, quotes must be verbatim, and calculations must recompute.",
-        "Copies of the same data (for example a PDF table and a spreadsheet export) count as one source.",
         *(f"Severity — {level}: {text}" for level, text in SEVERITY_CRITERIA.items()),
         "Confidence — high: stated directly by the records in two or more independent sources with certain identities; "
         "medium: one source, or an inference supported by several; low: a single inferred or reported item, or "
         "identities matched only by partial name.",
         *(f"Involvement — {level}: {text}" for level, text in subjects.get("criteria", INVOLVEMENT_CRITERIA).items()),
-        f"An AI model ({settings.groq_model}) was used only to extract names and quotes from narrative text, summarise "
-        "dated sentences and word the title, scope and questions; all findings come from deterministic checks.",
+    ]
+
+
+def _methodology(case: Case, subjects: dict) -> list[str]:
+    settings = get_settings()
+    checks = ", ".join(["general consistency checks (conflicting values, duplicates, chronology, missing records)",
+                        *adapters_used(case)])
+    return [
+        "Every file was read — documents and spreadsheets directly, images and scans with a vision model, audio with "
+        "speech-to-text — and fingerprinted (SHA-256) so the analysed file can be proven unchanged.",
+        f"The records were cross-checked against each other: {checks}. Each finding cites the exact rows and "
+        "passages it rests on.",
+        "Every finding was re-checked before inclusion: IDs, amounts and dates must appear in the cited files, quotes "
+        "must be word-for-word and calculations must recompute. Copies of the same data count as one source.",
+        "A planning agent set hypotheses, a research agent tested them against the evidence (keeping only quotes it "
+        "could verify) and a challenger agent wrote the strongest innocent explanation for each serious finding.",
+        f"AI ({settings.groq_model}) planned, read narrative text, tested hypotheses and worded the report; the issues "
+        "themselves come from deterministic checks. Nothing in this report is a finding of guilt.",
     ]
 
 

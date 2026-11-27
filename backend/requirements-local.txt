@@ -1,0 +1,9 @@
+# Optional extras for a powerful local machine (NOT for the free cloud server — several GB of RAM).
+#   DOCUMENT_PARSER=docling     higher-fidelity layout parsing
+#   OCR_ENGINE=easyocr          local OCR instead of the Gemini vision model
+#   EMBEDDING_PROVIDER=local    BAAI/bge-small-en-v1.5 embeddings instead of the Gemini API
+-r requirements.txt
+docling>=2.5.0
+easyocr>=1.7.1
+torch>=2.2.0
+sentence-transformers>=3.3.1

@@ -139,7 +139,9 @@ def test_rule_based_report_is_complete_and_readable(report):
     assert report.open_questions and report.next_steps
     assert {e.id for e in report.evidence} == {"E-001", "E-002", "E-004", "E-005", "E-006", "E-007",
                                                  "E-008", "E-009", "E-010", "E-011"}
-    assert report.limitations                                               # notes that AI writing was unavailable
+    # that AI writing was unavailable is an internal processing note, not a reader-facing limitation
+    assert report.processing_notes and not any("AI writing" in note for note in report.limitations)
+    assert report.risk_level == "high" and 1 <= len(report.key_figures) <= 4 and report.actions
     assert report.methodology and report.scope and report.reconciliation
     summary = report.executive_summary
     assert any("requested and approved" in item for item in summary.establishes)

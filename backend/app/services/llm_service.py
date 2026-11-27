@@ -7,7 +7,10 @@ Public API:
   chat_completion(messages, ...)       -> str
   chat_completion_json(messages, ...)  -> dict   (optionally validated by a Pydantic schema)
   transcribe_audio(file_path)          -> str
+  chat_completion_stream(messages)     -> async iterator of text pieces (chat answers)
   track_usage()                        -> context manager collecting LLMUsage for one stage
+  run_budget(limit) / budget_left()    -> token budget shared by every stage of one run
+  use_cache(case_id)                   -> context manager: identical prompts reuse stored replies (tagged by case)
   failure_reason(exc)                  -> short, credential-free reason for logs and reports
   estimate_tokens(text)                -> int
 
@@ -32,11 +35,13 @@ Errors raised to callers:
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import re
 import time
 from contextlib import contextmanager
+from datetime import timedelta
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any, Iterator
@@ -100,7 +105,55 @@ def track_usage() -> Iterator[LLMUsage]:
         _usage.reset(token)
 
 
+@dataclass
+class RunBudget:
+    """Tokens one whole investigation run may spend (free plans have daily token limits)."""
+    limit: int
+    used: int = 0
+    calls: int = 0
+    cached: int = 0
+
+    @property
+    def left(self) -> int:
+        return max(self.limit - self.used, 0)
+
+    def to_dict(self) -> dict:
+        return {"limit": self.limit, "used": self.used, "left": self.left, "calls": self.calls, "cached": self.cached}
+
+
+_run_budget: ContextVar[RunBudget | None] = ContextVar("llm_run_budget", default=None)
+_cache_on: ContextVar[str] = ContextVar("llm_cache_case", default="")   # case ID; "" = cache off
+
+
+@contextmanager
+def run_budget(limit: int) -> Iterator[RunBudget]:
+    budget = RunBudget(limit)
+    token = _run_budget.set(budget)
+    try:
+        yield budget
+    finally:
+        _run_budget.reset(token)
+
+
+def budget_left() -> int | None:
+    budget = _run_budget.get()
+    return budget.left if budget else None
+
+
+@contextmanager
+def use_cache(investigation_id: str) -> Iterator[None]:
+    token = _cache_on.set(investigation_id or "-")
+    try:
+        yield
+    finally:
+        _cache_on.reset(token)
+
+
 def _record(prompt_tokens: int = 0, completion_tokens: int = 0, error: str = "") -> None:
+    budget = _run_budget.get()
+    if budget is not None:
+        budget.used += prompt_tokens + completion_tokens
+        budget.calls += 1
     usage = _usage.get()
     if usage is None:
         return
@@ -156,22 +209,112 @@ def _request_kwargs(
 
 # ── Requests ──────────────────────────────────────────────────────────────────
 
+class _TokenBudget:
+    """Client-side view of the provider's tokens-per-minute window, from its rate-limit headers.
+
+    Before each request we wait until the window can hold it, instead of sending it, receiving
+    HTTP 429 and backing off blindly. Accounts with small limits (e.g. 8k tokens/minute) then run
+    at the full allowed rate without wasted retries.
+    """
+
+    def __init__(self) -> None:
+        self.remaining: float | None = None
+        self.limit: float | None = None
+        self.reset_at = 0.0
+        self.lock = asyncio.Lock()
+
+    async def acquire(self, tokens: int) -> None:
+        async with self.lock:
+            now = time.monotonic()
+            if self.remaining is None or now >= self.reset_at:
+                return
+            needed = min(tokens, self.limit or tokens)
+            if self.remaining < needed:
+                wait = min(self.reset_at - now, 60.0)
+                logger.info("llm pacing: waiting %.1fs for the token window (%d needed, %d left)",
+                            wait, needed, self.remaining)
+                await asyncio.sleep(wait)
+                self.remaining = None
+            else:
+                self.remaining -= needed
+
+    def update(self, headers) -> None:
+        try:
+            remaining = headers.get("x-ratelimit-remaining-tokens")
+            reset = _duration(headers.get("x-ratelimit-reset-tokens", ""))
+            limit = headers.get("x-ratelimit-limit-tokens")
+        except Exception:
+            return
+        if remaining is not None and reset is not None:
+            self.remaining = float(remaining)
+            self.reset_at = time.monotonic() + reset
+            self.limit = float(limit) if limit else self.limit
+
+
+_budget = _TokenBudget()
+
+
+def token_limit() -> int | None:
+    """The provider's tokens-per-minute limit for this key, once a response has reported it (else None).
+    Callers that batch work use it to keep each request comfortably inside the limit."""
+    return int(_budget.limit) if _budget.limit else None
+
+
+def completion_budget(max_tokens: int) -> int:
+    """Completion tokens a request with `max_tokens` will actually reserve (reasoning headroom included)."""
+    if _is_reasoning_model(settings.groq_model):
+        return min(max_tokens + _REASONING_HEADROOM, _MAX_COMPLETION_TOKENS)
+    return max_tokens
+
+
+def _duration(text: str) -> float | None:
+    """Parse '45.885s', '2m59.5s', '1h2m3s' or '120ms' into seconds."""
+    parts = re.findall(r"(\d+(?:\.\d+)?)(ms|h|m|s)", text or "")
+    if not parts:
+        return None
+    scale = {"h": 3600, "m": 60, "s": 1, "ms": 0.001}
+    return sum(float(value) * scale[unit] for value, unit in parts)
+
+
+def _request_tokens(kwargs: dict[str, Any]) -> int:
+    """Tokens a request will likely use: its prompt plus a typical reply (replies rarely fill max_tokens)."""
+    prompt = sum(estimate_tokens(str(m.get("content", ""))) for m in kwargs.get("messages", []))
+    return prompt + min(int(kwargs.get("max_tokens", 0) * 0.3), 1500)
+
+
 async def _create(kwargs: dict[str, Any], purpose: str) -> tuple[str, str]:
     """Send one request, retrying transient errors. Returns (content, finish_reason)."""
     attempts = settings.groq_max_attempts
     for attempt in range(1, attempts + 1):
+        await _budget.acquire(_request_tokens(kwargs))
         started = time.perf_counter()
         try:
-            response = await _get_client().chat.completions.create(**kwargs)
+            completions = _get_client().chat.completions
+            raw_api = getattr(completions, "with_raw_response", None)
+            if raw_api is not None:                   # headers carry the rate-limit window
+                raw = await raw_api.create(**kwargs)
+                _budget.update(raw.headers)
+                response = raw.parse()
+                if asyncio.iscoroutine(response):     # AsyncAPIResponse.parse() is async
+                    response = await response
+            else:
+                response = await completions.create(**kwargs)
         except Exception as exc:
+            headers = getattr(getattr(exc, "response", None), "headers", None)
+            if headers is not None:
+                _budget.update(headers)
             error = _classify(exc)
             reason = failure_reason(error)
             _log_call(purpose, kwargs, started, outcome=f"error: {reason}", attempt=attempt)
             _record(error=reason)
             if isinstance(exc, _TRANSIENT_ERRORS) and attempt < attempts:
-                delay = _retry_after(exc) or min(2 ** (attempt + 1), 30)
-                await asyncio.sleep(delay)
-                continue
+                retry_after = _retry_after(exc)
+                if retry_after:
+                    _budget.remaining = None          # the provider said exactly when to retry
+                    await asyncio.sleep(retry_after)
+                elif not (isinstance(exc, groq.RateLimitError) and _budget.remaining is not None):
+                    await asyncio.sleep(min(2 ** (attempt + 1), 30))
+                continue                              # a rate-limit window known from headers is awaited in acquire()
             raise error from exc
         choice = response.choices[0]
         usage = getattr(response, "usage", None)
@@ -221,11 +364,21 @@ async def chat_completion(
     """
     budget = max_tokens
     content = ""
+    cache_key = _cache_key(messages, temperature, max_tokens, json_mode, reasoning_effort) if _cache_on.get() else ""
+    if cache_key:
+        cached = await _cache_get(cache_key)
+        if cached:
+            run = _run_budget.get()
+            if run is not None:
+                run.cached += 1
+            return cached
     for attempt in (1, 2):
         content, finish_reason = await _create(
             _request_kwargs(messages, temperature, budget, json_mode, reasoning_effort), purpose
         )
         if content and finish_reason != "length":
+            if cache_key:
+                await _cache_put(cache_key, content, purpose)
             return content
         logger.warning("LLM reply %s (purpose=%s, finish_reason=%s, budget=%d, attempt=%d)",
                        "empty" if not content else "truncated", purpose, finish_reason, budget, attempt)
@@ -233,6 +386,65 @@ async def chat_completion(
     if content:
         return content
     raise LLMResponseError("LLM returned an empty reply.")
+
+
+def _cache_key(messages, temperature, max_tokens, json_mode, reasoning_effort) -> str:
+    raw = json.dumps([settings.groq_model, messages, temperature, max_tokens, json_mode, reasoning_effort],
+                     sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+async def _cache_get(key: str) -> str:
+    try:
+        from app.database import collections
+
+        doc = await collections.llm_cache().find_one({"_id": key})
+        return doc["reply"] if doc else ""
+    except Exception:                       # no database (tests, scripts) or a transient error: just call the LLM
+        return ""
+
+
+async def _cache_put(key: str, reply: str, purpose: str) -> None:
+    try:
+        from app.database import collections
+        from app.utils.datetime_utils import utcnow
+
+        await collections.llm_cache().replace_one(
+            {"_id": key},
+            {"reply": reply, "purpose": purpose, "investigation_id": _cache_on.get(), "expires_at": utcnow() + timedelta(hours=settings.llm_cache_hours)},
+            upsert=True,
+        )
+    except Exception:
+        pass
+
+
+async def chat_completion_stream(
+    messages: list[dict[str, str]],
+    *,
+    temperature: float = 0.2,
+    max_tokens: int = 1024,
+    purpose: str = "chat.stream",
+):
+    """Yield the reply in pieces as the model writes it (for chat answers shown live)."""
+    kwargs = _request_kwargs(messages, temperature, max_tokens, False)
+    kwargs["stream"] = True
+    await _budget.acquire(_request_tokens(kwargs))
+    started = time.perf_counter()
+    try:
+        stream = await _get_client().chat.completions.create(**kwargs)
+    except Exception as exc:
+        error = _classify(exc)
+        _log_call(purpose, kwargs, started, outcome=f"error: {failure_reason(error)}", attempt=1)
+        raise error from exc
+    produced = 0
+    async for chunk in stream:
+        if not chunk.choices:
+            continue
+        piece = getattr(chunk.choices[0].delta, "content", None) or ""
+        if piece:
+            produced += len(piece)
+            yield piece
+    _log_call(purpose, kwargs, started, outcome="ok", attempt=1, tokens=(0, produced // 4))
 
 
 async def chat_completion_json(
@@ -244,15 +456,40 @@ async def chat_completion_json(
     purpose: str = "json",
     schema: type[BaseModel] | None = None,
 ) -> dict[str, Any]:
-    """Return the model's reply parsed as a JSON object (validated against schema if given)."""
+    """Return the model's reply parsed as a JSON object (validated against schema if given).
+
+    Only a reply that parses AND validates is cached — a bad reply is never replayed on a re-run."""
     options = {"temperature": temperature, "max_tokens": max_tokens,
                "reasoning_effort": reasoning_effort, "purpose": purpose}
+    key = _cache_key(messages, temperature, max_tokens, True, reasoning_effort) if _cache_on.get() else ""
+    if key:
+        cached = await _cache_get(key)
+        if cached:
+            try:
+                result = _parse_validated(cached, schema)
+                run = _run_budget.get()
+                if run is not None:
+                    run.cached += 1
+                return result
+            except LLMResponseError:
+                pass                                  # an older bad entry: ask the model again
+    token = _cache_on.set("")                         # the raw text is cached below, after validation
     try:
-        text = await chat_completion(messages, json_mode=True, **options)
-    except LLMResponseError:
-        # Provider-side JSON validation can reject a valid answer; ask once
-        # more without JSON mode and parse locally.
-        text = await chat_completion(_with_json_instruction(messages), **options)
+        try:
+            text = await chat_completion(messages, json_mode=True, **options)
+        except LLMResponseError:
+            # Provider-side JSON validation can reject a valid answer; ask once
+            # more without JSON mode and parse locally.
+            text = await chat_completion(_with_json_instruction(messages), **options)
+    finally:
+        _cache_on.reset(token)
+    result = _parse_validated(text, schema)
+    if key:
+        await _cache_put(key, text, purpose)
+    return result
+
+
+def _parse_validated(text: str, schema: type[BaseModel] | None) -> dict[str, Any]:
     value = parse_json_object(text)
     if schema is None:
         return value
@@ -263,15 +500,17 @@ async def chat_completion_json(
         raise LLMResponseError(f"LLM reply did not match the expected schema: {exc.error_count()} error(s).") from exc
 
 
-async def transcribe_audio(file_path: str) -> str:
-    """Transcribe an audio file with Groq Whisper."""
+async def transcribe_audio(audio: bytes | str, filename: str = "audio.wav") -> str:
+    """Transcribe audio (bytes, or a file path) with Groq Whisper."""
     started = time.perf_counter()
     kwargs = {"model": settings.groq_whisper_model}
+    if isinstance(audio, str):
+        with open(audio, "rb") as handle:
+            audio, filename = handle.read(), audio
     try:
-        with open(file_path, "rb") as handle:
-            transcription = await _get_client().audio.transcriptions.create(
-                file=(file_path, handle.read()), model=settings.groq_whisper_model, response_format="text",
-            )
+        transcription = await _get_client().audio.transcriptions.create(
+            file=(filename, audio), model=settings.groq_whisper_model, response_format="text",
+        )
     except Exception as exc:
         error = _classify(exc)
         _log_call("transcribe", kwargs, started, outcome=f"error: {failure_reason(error)}", attempt=1)
@@ -334,8 +573,8 @@ def _log_call(purpose: str, kwargs: dict, started: float, *, outcome: str, attem
 def _retry_after(exc: Exception) -> float | None:
     headers = getattr(getattr(exc, "response", None), "headers", None) or {}
     try:
-        return min(float(headers.get("retry-after", "")), 30.0)
-    except ValueError:
+        return min(float(headers.get("retry-after", "")), 60.0)
+    except (TypeError, ValueError):
         return None
 
 

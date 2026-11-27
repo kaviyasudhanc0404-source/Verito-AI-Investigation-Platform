@@ -1,0 +1,40 @@
+# FastAPI Cloud reads this file: the app entrypoint, the Python version and the dependencies.
+# Keep [project].dependencies in sync with requirements.txt (used by pip / other hosts).
+# Deploy:  cd backend && fastapi login && fastapi deploy
+
+[project]
+name = "verito-backend"
+version = "2.0.0"
+description = "VERITO — agentic AI investigation platform (FastAPI backend)"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    "fastapi[standard]==0.115.6",
+    "uvicorn[standard]==0.32.1",
+    "python-multipart==0.0.20",
+    "motor==3.6.0",
+    "pymongo>=4.9,<4.10",
+    "qdrant-client>=1.12.0",
+    "groq==1.5.0",
+    "httpx==0.28.1",
+    "boto3>=1.35",
+    "pyjwt==2.10.1",
+    "argon2-cffi==23.1.0",
+    "firebase-admin==6.6.0",
+    "pdfplumber>=0.11.4",
+    "pypdfium2>=4.30",
+    "python-docx>=1.1.2",
+    "python-pptx>=1.0.2",
+    "lxml>=5.0.0",
+    "extract-msg>=0.48.0",
+    "pillow>=11.1.0",
+    "pandas>=2.2.0",
+    "openpyxl>=3.1.0",
+    "xlrd>=2.0.1",
+    "pydantic==2.10.4",
+    "pydantic-settings==2.7.0",
+    "email-validator==2.2.0",
+    "reportlab>=4.2.5",
+]
+
+[tool.fastapi]
+entrypoint = "app.main:app"

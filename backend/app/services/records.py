@@ -281,6 +281,7 @@ class Record:
 
 _RECORD_LINE = re.compile(r"^\[(?P<label>Row|Record|Message|Event|Email) (?P<index>\d+)\]\s*(?P<body>.*)$")
 _SHEET_LINE = re.compile(r"^\[Sheet: (?P<name>.+)\]$")
+_ATTACHMENT_LINE = re.compile(r"^\[(?P<label>Attachment|Archive Member): (?P<name>.+)\]$")
 _PAGE_LINE = re.compile(r"^\[Page (?P<page>\d+)\]$")
 _HEADING = re.compile(r"^#{1,6}\s+(?P<name>.+)$")
 _TABLE_LINE = re.compile(r"^\|.*\|$")
@@ -296,15 +297,19 @@ def extract_records(evidence_id: str, filename: str, text: str) -> list[Record]:
     while i < len(lines):
         line = lines[i].strip()
         sheet, heading, page_line = _SHEET_LINE.match(line), _HEADING.match(line), _PAGE_LINE.match(line)
-        record = _RECORD_LINE.match(line)
+        record, attachment = _RECORD_LINE.match(line), _ATTACHMENT_LINE.match(line)
         if page_line:
             page = int(page_line["page"])
+        elif attachment:
+            source, page = f"{attachment['label']} {attachment['name'].strip()}", None
         elif sheet or heading:
             source = (sheet or heading).group("name").strip()
         elif record:
             body_lines: list[str] = []
             if record["label"] == "Email":
-                while i + 1 < len(lines) and not _RECORD_LINE.match(lines[i + 1].strip()):
+                source, page = "", None              # a new message is never part of the previous attachment
+                while i + 1 < len(lines) and not _RECORD_LINE.match(lines[i + 1].strip()) \
+                        and not _ATTACHMENT_LINE.match(lines[i + 1].strip()):
                     i += 1
                     body_lines.append(lines[i].strip())
             records.append(Record(evidence_id, filename, source, record["label"], int(record["index"]),
@@ -345,4 +350,10 @@ def _table_rows(rows: list[str]) -> list[dict[str, str]]:
         return [{label.rstrip(":"): value for label, value in all_rows if label and value}]
     if not header:
         return []
-    return [{key: value for key, value in zip(header, row) if key and value} for row in body if any(row)]
+    # Merged / spanning header cells come out of PDF tables as repeated names; number them so no cell is lost.
+    seen: dict[str, int] = {}
+    unique = []
+    for key in header:
+        seen[key] = seen.get(key, 0) + 1
+        unique.append(key if seen[key] == 1 else f"{key} {seen[key]}")
+    return [{key: value for key, value in zip(unique, row) if key and value} for row in body if any(row)]

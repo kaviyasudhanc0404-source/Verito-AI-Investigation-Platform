@@ -9,8 +9,9 @@ render one record per line in the shared format read by app.services.records:
 
     [Row 3] Field: value | Field: value
 
-Parsers are imported lazily so heavy dependencies (Docling, EasyOCR) only load
-when a file of that type is actually processed.
+Parsers are imported lazily so a dependency only loads when a file of that type
+is actually processed. Documents go through parsers/document_parser.py (light by
+default, Docling optional); images and scanned pages through the vision model.
 """
 
 from __future__ import annotations
@@ -19,13 +20,14 @@ import asyncio
 import importlib
 import re
 from collections.abc import Iterable
+from contextvars import ContextVar
 from pathlib import Path
 
 from app.utils.file_detector import detect_file_type
 
 _MIDNIGHT = re.compile(r"^(\d{4}-\d{2}-\d{2})[ T]00:00:00$")
 
-_DOCLING_FORMATS = {
+_DOCUMENT_FORMATS = {
     "pdf": "pdf",
     "docx": "docx",
     "doc": "docx",
@@ -77,6 +79,41 @@ def format_record(label: str, index: int, fields: Iterable[tuple[str, object]]) 
     return f"[{label} {index}] " + " | ".join(f"{key}: {value}" for key, value in pairs if value)
 
 
+_NUMERIC_CELL = re.compile(r"^[-+(]?[₹$€£]?\s?[\d,.:/\- ]+\)?%?$")
+
+
+def _filled(row: list[object]) -> int:
+    return sum(1 for cell in row if clean_cell(cell))
+
+
+def _label_like(row: list[object]) -> bool:
+    cells = [clean_cell(c) for c in row if clean_cell(c)]
+    return bool(cells) and sum(not _NUMERIC_CELL.match(c) for c in cells) >= 0.6 * len(cells)
+
+
+def split_table(rows: list[list[object]]) -> tuple[list[str], list[str], list[list[object]]]:
+    """Find the real header row of an exported table.
+
+    Bank statements, ERP and telecom exports often start with title or "Account: …" lines before
+    the column header. The header is the first of the leading rows that is about as wide as the
+    data rows and made of labels rather than numbers. Returns (preamble lines, header, data rows).
+    """
+    rows = [list(r) for r in rows if _filled(r)]
+    if not rows:
+        return [], [], []
+    widths = [_filled(r) for r in rows]
+    typical = max(set(widths), key=widths.count)
+    start = 0
+    for i, row in enumerate(rows[:30]):
+        if widths[i] >= max(2, round(0.6 * typical)) and _label_like(row) and i + 1 < len(rows) \
+                and widths[i + 1] >= max(1, round(0.5 * typical)):
+            start = i
+            break
+    preamble = [" | ".join(clean_cell(c) for c in row if clean_cell(c)) for row in rows[:start]]
+    header = [clean_cell(cell) or f"Column {i + 1}" for i, cell in enumerate(rows[start])]
+    return preamble, header, rows[start + 1:]
+
+
 def render_table(header: list[str], rows: list[list[object]]) -> list[str]:
     """Render a header + data rows as Columns / Total rows / [Row N] lines."""
     lines = [f"Columns: {' | '.join(header)}", f"Total rows: {len(rows)}", ""]
@@ -90,10 +127,10 @@ def render_table(header: list[str], rows: list[list[object]]) -> list[str]:
 def parse_bytes(file_bytes: bytes, filename: str, file_type: str | None = None) -> str:
     """Parse in-memory evidence. Audio/video need a file on disk — see parse_evidence()."""
     file_type = file_type or detect_file_type(filename)
-    if file_type in _DOCLING_FORMATS:
-        from app.parsers.docling_parser import parse_with_docling
+    if file_type in _DOCUMENT_FORMATS:
+        from app.parsers.document_parser import parse_document
 
-        return parse_with_docling(file_bytes, filename, fmt=_DOCLING_FORMATS[file_type])
+        return parse_document(file_bytes, filename, _DOCUMENT_FORMATS[file_type])
     if file_type in _MODULE_PARSERS:
         module = importlib.import_module(f"app.parsers.{_MODULE_PARSERS[file_type]}")
         return module.parse(file_bytes, filename)
@@ -102,17 +139,61 @@ def parse_bytes(file_bytes: bytes, filename: str, file_type: str | None = None) 
     return ""
 
 
-async def parse_evidence(file_path: str, filename: str) -> str:
-    """Parse a stored evidence file into text (blocking parsers run in a thread)."""
+_MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024
+_MAX_ATTACHMENTS = 25
+_UNPARSED_ATTACHMENT_TYPES = {"audio", "video", "unknown"}
+
+
+_ATTACHMENT_DEPTH: ContextVar[int] = ContextVar("attachment_depth", default=0)
+
+
+def render_attachments(attachments: list[tuple[str, bytes]]) -> list[str]:
+    """Parse the readable attachments of an email (or similar container) into text sections.
+
+    Each attachment becomes "[Attachment: name]" followed by its parsed text, so records inside
+    attached spreadsheets / statements are extracted like any other evidence. Problems become
+    parse warnings — an unreadable attachment never fails the message itself. Emails attached to
+    emails are followed two levels deep.
+    """
+    depth = _ATTACHMENT_DEPTH.get()
+    lines: list[str] = []
+    for index, (name, data) in enumerate(attachments):
+        if index >= _MAX_ATTACHMENTS:
+            lines.append(parse_warning(f"only the first {_MAX_ATTACHMENTS} attachments were read"))
+            break
+        file_type = detect_file_type(name)
+        if file_type in _UNPARSED_ATTACHMENT_TYPES or not data:
+            continue
+        if len(data) > _MAX_ATTACHMENT_BYTES:
+            lines.append(parse_warning(f"attachment {name} was not read (larger than "
+                                       f"{_MAX_ATTACHMENT_BYTES // (1024 * 1024)} MB)"))
+            continue
+        if depth >= 2 and file_type in {"email", "msg", "zip"}:
+            lines.append(parse_warning(f"nested attachment {name} skipped (maximum depth reached)"))
+            continue
+        token = _ATTACHMENT_DEPTH.set(depth + 1)
+        try:
+            text = parse_bytes(data, name, file_type)
+        except Exception as exc:
+            lines.append(parse_warning(f"attachment {name} could not be read ({' '.join(str(exc).split())[:120]})"))
+            continue
+        finally:
+            _ATTACHMENT_DEPTH.reset(token)
+        if text.strip():
+            lines += ["", f"[Attachment: {name}]", text.strip()]
+    return lines
+
+
+async def parse_evidence(file_bytes: bytes, filename: str) -> str:
+    """Parse an evidence file's bytes (from services/storage.py) into text; blocking parsers run in a thread."""
     file_type = detect_file_type(filename)
     if file_type in {"audio", "video"}:
-        return await _transcribe(file_path, filename, file_type)
-    file_bytes = await asyncio.to_thread(Path(file_path).read_bytes)
+        return await _transcribe(file_bytes, filename, file_type)
     return await asyncio.to_thread(parse_bytes, file_bytes, filename, file_type)
 
 
-async def _transcribe(file_path: str, filename: str, file_type: str) -> str:
+async def _transcribe(file_bytes: bytes, filename: str, file_type: str) -> str:
     """Whisper transcript with a header line. Failures propagate so the file is reported as failed."""
     from app.services.llm_service import transcribe_audio
 
-    return f"[{file_type.title()} Transcript: {filename}]\n\n{await transcribe_audio(file_path)}"
+    return f"[{file_type.title()} Transcript: {filename}]\n\n{await transcribe_audio(file_bytes, filename)}"

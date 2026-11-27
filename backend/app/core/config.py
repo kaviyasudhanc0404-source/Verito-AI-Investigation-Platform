@@ -36,13 +36,22 @@ class Settings(BaseSettings):
     quality_max_failed_file_ratio: float = 0.25   # share of evidence files allowed to fail extraction
     quality_max_rejected_findings: int = 0        # findings that failed validation
 
-    # Gemini Vision API
+    # Gemini (vision: OCR + image descriptions; embeddings)
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.6-flash"
-    gemini_timeout_seconds: int = 30
+    # tried in order when the main model is overloaded (503), retired (404) or times out
+    gemini_fallback_models: str = "gemini-flash-lite-latest,gemini-3.5-flash-lite"
+    gemini_timeout_seconds: int = 45
     gemini_max_image_dimension: int = 1600
 
-    # Qdrant Cloud
+    # Embeddings — "gemini" (API, no local model: fits a 500 MiB server) or "local"
+    # (sentence-transformers BAAI/bge-small-en-v1.5, needs requirements-local.txt).
+    embedding_provider: str = "gemini"
+    gemini_embedding_model: str = "gemini-embedding-001"
+    embedding_dimension: int = 768
+
+    # Qdrant Cloud — the collection name gets the provider and dimension appended
+    # (e.g. verito_evidence_gemini768) so vectors of different models never mix.
     qdrant_url: str
     qdrant_api_key: str
     qdrant_collection: str = "verito_evidence"
@@ -52,12 +61,49 @@ class Settings(BaseSettings):
     firebase_client_email: str
     firebase_private_key: str
 
-    # CORS
+    # CORS — the production frontend plus an optional regex for preview deployments,
+    # e.g. https://verito-.*\.vercel\.app
     frontend_url: str = "http://localhost:3000"
+    cors_origin_regex: str = ""
 
-    # File Upload
+    # File storage — "local" (UPLOAD_DIR on disk, development) or "s3" (any S3-compatible
+    # bucket: Backblaze B2, Cloudflare R2, AWS S3). Cloud servers have temporary disks.
+    storage_backend: str = "local"
     upload_dir: str = "uploads"
-    max_upload_mb: int = 50
+    s3_endpoint: str = ""
+    s3_region: str = ""
+    s3_bucket: str = ""
+    s3_access_key_id: str = ""
+    s3_secret_access_key: str = ""
+    max_upload_mb: int = 25                 # per file
+    max_case_upload_mb: int = 100           # per investigation (protects the free storage quota)
+
+    # Document parsing — "light" (pdfplumber / python-docx / python-pptx / lxml, small and fast)
+    # or "docling" (higher fidelity, needs requirements-local.txt and several GB of RAM).
+    document_parser: str = "light"
+    max_vision_pages: int = 12              # scanned PDF pages sent to the vision model per file
+    max_document_images: int = 6            # embedded images described per document
+    ocr_engine: str = "gemini"              # gemini | easyocr (local only)
+
+    # Orchestrator
+    run_token_budget: int = 150_000         # LLM tokens one run may spend (Groq free plans: ~200k/day)
+    max_research_rounds: int = 1            # reflection rounds of the Researcher agent
+    llm_cache_hours: int = 72               # identical pipeline prompts reuse the stored reply
+    run_stale_seconds: int = 120            # a run with no heartbeat for this long is resumable
+
+    # Fair use on a public deployment — the free Groq / Gemini quotas are shared by every user.
+    # 0 disables a limit; UNLIMITED_EMAILS (comma-separated) lists accounts without daily limits.
+    max_runs_per_day: int = 3               # investigation runs started (or re-run) per user per 24 h
+    max_questions_per_day: int = 40         # Ask Verito questions per user per 24 h
+    max_user_storage_mb: int = 500          # evidence stored per user across all cases
+    unlimited_emails: str = ""
+
+    # Sample case — a finished case copied into a user's account in one click
+    # (create it with: python -m scripts.publish_sample_case <investigation_id>).
+    sample_case_id: str = ""
+
+    # Read-only report links
+    share_max_days: int = 30
 
 
     model_config = SettingsConfigDict(

@@ -22,7 +22,9 @@ from datetime import datetime, timedelta
 
 # ── Identifiers ───────────────────────────────────────────────────────────────
 
-_ID = r"[A-Z][A-Z0-9]{1,9}(?:-[A-Z0-9]{2,}){1,4}"
+# A trailing one-character segment ("INV-SLS-0268-D", "PO-2526-0154-A") is a revision / copy suffix and
+# part of the identifier.
+_ID = r"[A-Z][A-Z0-9]{1,9}(?:-[A-Z0-9]{2,}){1,4}(?:-[A-Z0-9])?"
 _ID_RE = re.compile(rf"\b{_ID}\b")
 # "PO-2026-0342, 0349 and 0355" → also PO-2026-0349 and PO-2026-0355
 _ID_LIST_RE = re.compile(rf"\b({_ID})((?:\s*(?:,|and|&)\s*\d{{3,}}\b)+)")

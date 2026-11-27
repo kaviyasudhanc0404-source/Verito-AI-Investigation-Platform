@@ -18,7 +18,7 @@ import {
   AlertCircle,
   ChevronRight,
 } from "lucide-react";
-import type { CaseRecord } from "@/lib/investigation";
+import { CASE_STATUS_LABEL, type CaseRecord } from "@/lib/investigation";
 import { VeritoWordmark } from "./VeritoWordmark";
 import type { StoredUser } from "@/lib/auth-store";
 import { setUser } from "@/lib/auth-store";
@@ -716,7 +716,8 @@ function CaseItem({
                 <span className="block truncate">{c.title || "Untitled case"}</span>
               </span>
               <span className="mt-0.5 block truncate font-mono text-[10px] tracking-widest text-foreground/40">
-                {new Date(c.createdAt).toLocaleDateString()} · {c.status.toUpperCase()}
+                {new Date(c.createdAt).toLocaleDateString()} ·{" "}
+                {(CASE_STATUS_LABEL[c.status] ?? c.status).toUpperCase()}
               </span>
             </span>
           </button>

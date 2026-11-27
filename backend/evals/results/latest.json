@@ -1,0 +1,190 @@
+{
+  "case": "TMH Central Supply procurement review (CASE_FILES)",
+  "report_title": "Sri Lakshmi Surgicals Purchase Review",
+  "scored_at": "2026-11-26T09:22:32+00:00",
+  "recall": {
+    "found": 11,
+    "total": 15,
+    "pct": 73.3
+  },
+  "false_positives": {
+    "flagged": 0,
+    "total": 3
+  },
+  "citation_validity": {
+    "valid": 64,
+    "total": 64,
+    "pct": 100.0
+  },
+  "grounding": {
+    "grounded": 38,
+    "total": 38,
+    "pct": 100.0
+  },
+  "facts": [
+    {
+      "id": 1,
+      "fact": "One supervisor raised and approved every order to the vendor, split to stay under the approval limit",
+      "found": true,
+      "matched_by": [
+        "F-01",
+        "F-02",
+        "F-05"
+      ]
+    },
+    {
+      "id": 2,
+      "fact": "Rate-contract items bought from a non-contract vendor at a ~19% premium",
+      "found": false,
+      "matched_by": []
+    },
+    {
+      "id": 3,
+      "fact": "The subject created the vendor himself, late at night over VPN, citing minutes that do not approve it",
+      "found": false,
+      "matched_by": []
+    },
+    {
+      "id": 4,
+      "fact": "The claimed stock-out at the rate-contract vendor is contradicted (98.6–98.9% fill rate)",
+      "found": true,
+      "matched_by": [
+        "F-12"
+      ]
+    },
+    {
+      "id": 5,
+      "fact": "Goods never delivered: GRNs posted by the subject, some at night, two dated before their PO",
+      "found": true,
+      "matched_by": [
+        "F-04",
+        "F-16",
+        "F-17"
+      ]
+    },
+    {
+      "id": 6,
+      "fact": "Wards were still short while the sub-store held stock on the books; the presentation's claims do not match",
+      "found": false,
+      "matched_by": []
+    },
+    {
+      "id": 7,
+      "fact": "The vendor was paid in about 2.6 days (others ~42), off-cycle, without CFO approval",
+      "found": true,
+      "matched_by": [
+        "F-10",
+        "H4"
+      ]
+    },
+    {
+      "id": 8,
+      "fact": "Duplicate payment of INV-SLS-0268 as INV-SLS-0268-D (₹97,910.40)",
+      "found": true,
+      "matched_by": [
+        "F-01",
+        "F-10",
+        "F-15"
+      ]
+    },
+    {
+      "id": 9,
+      "fact": "Year-end payment released before the invoice date (INV-SLS-0301)",
+      "found": true,
+      "matched_by": [
+        "F-04",
+        "F-17"
+      ]
+    },
+    {
+      "id": 10,
+      "fact": "Kickbacks: 9 cheques totalling ₹1,91,420 from the vendor to Kaveri Property Services LLP",
+      "found": true,
+      "matched_by": [
+        "F-06",
+        "F-07"
+      ]
+    },
+    {
+      "id": 11,
+      "fact": "Kaveri Property Services is the subject's own LLP (home address, his mobile, spouse as partner); COI declared 'No'",
+      "found": true,
+      "matched_by": [
+        "D-18",
+        "F-06",
+        "F-08"
+      ]
+    },
+    {
+      "id": 12,
+      "fact": "KPS invoices were back-dated: GSTIN registered only on 14-Apr-2026",
+      "found": true,
+      "matched_by": [
+        "F-06",
+        "F-08",
+        "F-09",
+        "F-16",
+        "F-17"
+      ]
+    },
+    {
+      "id": 13,
+      "fact": "After the audit memo, 9 delivery challans were uploaded and GRN remarks edited",
+      "found": true,
+      "matched_by": [
+        "D-03",
+        "D-08",
+        "D-11"
+      ]
+    },
+    {
+      "id": 14,
+      "fact": "Audit staging: van TN 45 BK 3318 brought 110 cartons, removed later; recount shortfall ₹14,65,363",
+      "found": true,
+      "matched_by": [
+        "D-17"
+      ]
+    },
+    {
+      "id": 15,
+      "fact": "The subject told the vendor what to say to the auditors (deleted chat)",
+      "found": false,
+      "matched_by": []
+    }
+  ],
+  "red_herrings": [
+    {
+      "id": "R1",
+      "what": "Selvi Krishnan: failed logins followed by an IT reset; declared spouse at Ponni Pharma",
+      "flagged_by": []
+    },
+    {
+      "id": "R2",
+      "what": "Gopinath Rajendran: declared family directorship; routine month-end period close",
+      "flagged_by": []
+    },
+    {
+      "id": "R3",
+      "what": "Ponni Pharma November invoice: ERP paid date earlier than the bank payment (held payment)",
+      "flagged_by": []
+    }
+  ],
+  "hypotheses": [
+    {
+      "id": "H1",
+      "verdict": "contradicted"
+    },
+    {
+      "id": "H2",
+      "verdict": "contradicted"
+    },
+    {
+      "id": "H3",
+      "verdict": "contradicted"
+    },
+    {
+      "id": "H4",
+      "verdict": "supported"
+    }
+  ]
+}

@@ -39,11 +39,40 @@ _MAX_FACTS, _MAX_PER_FILE = 20, 3
 
 
 def select_document_facts(case: Case, analyzer: dict, observations: list[dict]) -> list[dict]:
-    candidates = list(analyzer.get("statements", []))
+    candidates = [s for s in analyzer.get("statements", []) if not _in_description(case, s)]
     for item in case.evidence:
-        candidates += [{"text": s, "evidence_id": item.evidence_id} for s in prose_sentences(item.text) if SIGNAL.search(s)]
+        candidates += [{"text": s, "evidence_id": item.evidence_id}
+                       for s in prose_sentences(_without_descriptions(item.text)) if SIGNAL.search(s)]
     ranked = _rank(candidates, observations)
     return [{"id": f"D-{number:02d}", **fact} for number, fact in enumerate(ranked, start=1)]
+
+
+# AI-written descriptions of images ("IMAGE DESCRIPTION:" from image files, "[Image Description]" inside
+# documents) describe what a picture looks like; they are not statements made in the evidence.
+_DESCRIPTION_START = re.compile(r"^(?:IMAGE DESCRIPTION:|\[Image Description\])", re.IGNORECASE)
+_SECTION_START = re.compile(r"^(?:OCR TEXT:|\[Image OCR Text\]|\[(?:Archive Member|Attachment|Page|Image Evidence|"
+                            r"Document|Email|Sheet)\b|#)", re.IGNORECASE)
+
+
+def _without_descriptions(text: str) -> str:
+    kept, skipping = [], False
+    for line in (text or "").split("\n"):
+        stripped = line.strip()
+        if _DESCRIPTION_START.match(stripped):
+            skipping = True
+            continue
+        if skipping and _SECTION_START.match(stripped):
+            skipping = False
+        if not skipping:
+            kept.append(line)
+    return "\n".join(kept)
+
+
+def _in_description(case: Case, statement: dict) -> bool:
+    """True when an analyzer quote only occurs inside an image description of its file."""
+    text = case.text_of(statement.get("evidence_id", ""))
+    quote = " ".join(str(statement.get("text", "")).split())
+    return bool(quote) and quote in " ".join(text.split()) and quote not in " ".join(_without_descriptions(text).split())
 
 
 def _rank(facts: list[dict], observations: list[dict]) -> list[dict]:

@@ -3,12 +3,19 @@ tests/test_qdrant.py
 ---------------------
 Tests for Qdrant Cloud connection, vector upsert, query, and delete.
 
-Requires QDRANT_URL and QDRANT_API_KEY to be set in .env.
-Run: pytest tests/test_qdrant.py -v
+Live: needs QDRANT_URL / QDRANT_API_KEY and the embedding provider's key in .env.
+    RUN_LIVE_INTEGRATION=1 ./venv/Scripts/python.exe -m pytest tests/test_qdrant.py -v
 """
 
-import pytest
+import os
 import uuid
+
+import pytest
+
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.skipif(os.getenv("RUN_LIVE_INTEGRATION") != "1", reason="set RUN_LIVE_INTEGRATION=1 to call Qdrant"),
+]
 
 
 @pytest.fixture(scope="module")
@@ -24,12 +31,9 @@ def test_qdrant_connection():
     assert client is not None, "Qdrant client should not be None"
     # Ensure collection exists
     _ensure_collection()
-    from app.core.config import get_settings
-    settings = get_settings()
+    from app.services.vector_store import collection_name
     existing = [c.name for c in client.get_collections().collections]
-    assert settings.qdrant_collection in existing, (
-        f"Collection '{settings.qdrant_collection}' should exist after _ensure_collection()"
-    )
+    assert collection_name() in existing, f"Collection '{collection_name()}' should exist after _ensure_collection()"
 
 
 def test_qdrant_point_ids_are_stable():
@@ -80,11 +84,20 @@ def test_query_evidence(test_investigation_id):
     assert len(results) > 0, "Should return at least 1 result"
 
     first = results[0]
+    assert "TN 33 AB 1234" in first["text"]
     assert "text" in first, "Result should have 'text' key"
     assert "evidence_id" in first, "Result should have 'evidence_id' key"
     assert "score" in first, "Result should have 'score' key"
     assert first["score"] > 0, "Score should be positive"
     print(f"  ✓ Query returned {len(results)} result(s), top score: {first['score']}")
+
+
+def test_keyword_search_finds_exact_identifiers(test_investigation_id):
+    """Hybrid search: an exact vehicle number is found through the keyword (sparse) vectors."""
+    from app.services.vector_store import query_evidence
+
+    results = query_evidence(query="TN 33 AB 1234", investigation_id=test_investigation_id, n_results=3)
+    assert results and "TN 33 AB 1234" in results[0]["text"]
 
 
 def test_delete_investigation_chunks(test_investigation_id):

@@ -3,16 +3,26 @@ services/evidence_service.py
 ------------------------------
 Store uploaded evidence files and their metadata.
 
-Parsing, cleaning, chunking and embedding are owned by the Evidence Collector
-agent so their progress can be streamed to the frontend.
+The original file goes to the configured storage backend (services/storage.py);
+MongoDB keeps the metadata, including a SHA-256 fingerprint so anyone can later
+prove the file analysed is the file that was uploaded. Parsing, cleaning,
+chunking and embedding are owned by the Evidence Collector agent so their
+progress can be streamed to the frontend.
 """
+
+import asyncio
+import hashlib
+import mimetypes
 
 from pymongo import ReturnDocument
 
+from app.core.config import get_settings
+from app.core.exceptions import BadRequestException
 from app.database import collections
+from app.services.storage import get_storage, new_key
+from app.services.usage import stored_bytes
 from app.utils.datetime_utils import utcnow
 from app.utils.file_detector import detect_file_type, detect_kind
-from app.utils.file_utils import save_upload
 from app.utils.id_generator import format_evidence_id, new_evidence_db_id
 
 
@@ -34,8 +44,32 @@ async def _next_evidence_number(investigation_id: str) -> int:
     return int(inv["evidence_seq"])
 
 
+async def check_quota(user_id: str, investigation_id: str, incoming_bytes: int) -> None:
+    """Keep each case and each account within its storage limit (protects the free storage plan)."""
+    settings = get_settings()
+    if await stored_bytes(user_id, investigation_id) + incoming_bytes > settings.max_case_upload_mb * 1024 * 1024:
+        raise BadRequestException(
+            f"This case would exceed its {settings.max_case_upload_mb} MB evidence limit. "
+            "Remove some files or start a new case."
+        )
+    if await stored_bytes(user_id) + incoming_bytes > settings.max_user_storage_mb * 1024 * 1024:
+        raise BadRequestException(
+            f"Your account would exceed its {settings.max_user_storage_mb} MB storage limit. "
+            "Delete cases you no longer need to free space."
+        )
+
+
+def owns_file(doc: dict) -> bool:
+    """True when the stored original belongs to this case (sample cases share the template's files)."""
+    return bool(doc.get("storage_key", "").startswith(f"{doc['user_id']}/{doc['investigation_id']}/"))
+
+
 async def store_upload(*, file_bytes: bytes, filename: str, user_id: str, investigation_id: str) -> dict:
-    """Save one uploaded file to disk and register it. Returns the evidence document."""
+    """Save one uploaded file to storage and register it. Returns the evidence document."""
+    storage = get_storage()
+    key = new_key(user_id, investigation_id, filename)
+    content_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
+    await asyncio.to_thread(storage.save, key, file_bytes, content_type)
     doc = {
         "_id": new_evidence_db_id(),
         "investigation_id": investigation_id,
@@ -44,7 +78,9 @@ async def store_upload(*, file_bytes: bytes, filename: str, user_id: str, invest
         "filename": filename,
         "kind": detect_kind(filename),
         "file_type": detect_file_type(filename),
-        "file_path": save_upload(file_bytes, filename, user_id, investigation_id),
+        "storage_backend": storage.name,
+        "storage_key": key,
+        "sha256": hashlib.sha256(file_bytes).hexdigest(),
         "size_bytes": len(file_bytes),
         "content": "",
         "created_at": utcnow(),
@@ -58,3 +94,8 @@ async def get_evidence_for_investigation(investigation_id: str) -> list[dict]:
     return await collections.evidence().find(
         {"investigation_id": investigation_id}, sort=[("created_at", 1)]
     ).to_list(length=None)
+
+
+async def delete_case_files(user_id: str, investigation_id: str) -> None:
+    """Remove every stored original file of one investigation."""
+    await asyncio.to_thread(get_storage().delete_prefix, f"{user_id}/{investigation_id}")

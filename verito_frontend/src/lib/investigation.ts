@@ -1,31 +1,84 @@
 export type AgentId =
-  "collector" | "analyzer" | "timeline" | "linker" | "validator" | "subject" | "report";
+  | "collector"
+  | "analyzer"
+  | "planner"
+  | "timeline"
+  | "linker"
+  | "validator"
+  | "researcher"
+  | "challenger"
+  | "subject"
+  | "report";
 
 export interface AgentDef {
   id: AgentId;
   name: string;
   role: string;
-  icon: string;
+  short: string;
 }
 
+/** Display order — the orchestrator decides what actually runs (see backend workflows/pipeline.py). */
 export const AGENTS: AgentDef[] = [
   {
     id: "collector",
     name: "Evidence Collector",
-    role: "Indexes uploaded evidence",
-    icon: "layers",
+    short: "Collect",
+    role: "Reads, fingerprints and indexes every file",
   },
-  { id: "analyzer", name: "Evidence Analyzer", role: "Extracts entities & facts", icon: "scan" },
-  { id: "timeline", name: "Timeline Builder", role: "Reconstructs events", icon: "clock" },
-  { id: "linker", name: "Evidence Linker", role: "Connects related clues", icon: "link" },
+  {
+    id: "analyzer",
+    name: "Evidence Analyzer",
+    short: "Analyse",
+    role: "Extracts records, people and statements",
+  },
+  {
+    id: "planner",
+    name: "Case Planner",
+    short: "Plan",
+    role: "Sets the case type and testable hypotheses",
+  },
+  {
+    id: "timeline",
+    name: "Timeline Builder",
+    short: "Timeline",
+    role: "Reconstructs the sequence of events",
+  },
+  {
+    id: "linker",
+    name: "Evidence Linker",
+    short: "Link",
+    role: "Cross-checks records between sources",
+  },
   {
     id: "validator",
     name: "Finding Validator",
-    role: "Re-checks every finding",
-    icon: "shield",
+    short: "Validate",
+    role: "Re-checks every finding against the evidence",
   },
-  { id: "subject", name: "Subject Analyzer", role: "Profiles persons of interest", icon: "user" },
-  { id: "report", name: "Report Generator", role: "Assembles final findings", icon: "file" },
+  {
+    id: "researcher",
+    name: "Evidence Researcher",
+    short: "Research",
+    role: "Tests each hypothesis with grounded quotes",
+  },
+  {
+    id: "challenger",
+    name: "Challenger",
+    short: "Challenge",
+    role: "Argues the innocent explanation of each finding",
+  },
+  {
+    id: "subject",
+    name: "Subject Analyzer",
+    short: "Profile",
+    role: "Profiles the people of interest",
+  },
+  {
+    id: "report",
+    name: "Report Generator",
+    short: "Report",
+    role: "Writes the final, readable report",
+  },
 ];
 
 export type LineKind = "info" | "ok" | "scan" | "warn" | "error";
@@ -35,37 +88,109 @@ export interface AgentLine {
   text: string;
 }
 
+export type AgentStatus =
+  | "idle"
+  | "running"
+  | "done"
+  | "completed_with_warnings"
+  | "completed_with_fallback"
+  | "skipped"
+  | "failed"
+  | "blocked";
+
 export interface AgentRun {
   id: AgentId;
-  status:
-    | "idle"
-    | "running"
-    | "done"
-    | "completed_with_warnings"
-    | "completed_with_fallback"
-    | "failed"
-    | "blocked";
+  status: AgentStatus;
   lines: AgentLine[];
   summary: string[];
+  reason?: string;
 }
 
 /** Statuses that count as a completed agent (with or without caveats). */
-export const FINISHED_STATUSES: AgentRun["status"][] = [
+export const FINISHED_STATUSES: AgentStatus[] = [
   "done",
   "completed_with_warnings",
   "completed_with_fallback",
 ];
+/** Statuses after which an agent will not change again in this run. */
+export const SETTLED_STATUSES: AgentStatus[] = [
+  ...FINISHED_STATUSES,
+  "skipped",
+  "failed",
+  "blocked",
+];
+
+export type CaseStatus = "draft" | "processing" | "awaiting_approval" | "complete" | "failed";
+export type RunStatus =
+  "none" | "running" | "stalled" | "awaiting_approval" | "completed" | "failed" | "cancelled";
+
+export interface Decision {
+  text: string;
+  kind: string; // start | dispatch | parallel | budget | recover | quality | approval | stop | done | info
+  agent_id?: string;
+  at?: number;
+}
+
+export interface PlanHypothesis {
+  id: string;
+  statement: string;
+  confirm?: string;
+  refute?: string;
+  queries?: string[];
+}
+
+export interface CasePlan {
+  case_type?: string;
+  objective?: string;
+  hypotheses?: PlanHypothesis[];
+  focus?: string[];
+  source?: string;
+  edited?: boolean;
+}
+
+export interface RunBudget {
+  limit?: number;
+  used?: number;
+  left?: number;
+  calls?: number;
+  cached?: number;
+}
+
+export interface RunInfo {
+  run_id: string;
+  status: RunStatus;
+  review_plan: boolean;
+  started_at?: string | null;
+  finished_at?: string | null;
+  last_seq: number;
+  decisions: Decision[];
+  plan: CasePlan;
+  budget: RunBudget;
+}
+
+export const EMPTY_RUN: RunInfo = {
+  run_id: "",
+  status: "none",
+  review_plan: false,
+  last_seq: 0,
+  decisions: [],
+  plan: {},
+  budget: {},
+};
 
 export interface CaseRecord {
   id: string;
   title: string;
   prompt: string;
   createdAt: number;
-  status: "processing" | "complete" | "failed";
+  status: CaseStatus;
   evidence: EvidenceItem[];
   runs: AgentRun[];
   report?: FinalReport;
   chat: ChatMessage[];
+  run: RunInfo;
+  sample?: boolean;
+  loaded?: boolean;
 }
 
 export interface EvidenceItem {
@@ -73,6 +198,12 @@ export interface EvidenceItem {
   name: string;
   kind: "doc" | "image" | "audio" | "text" | "chat" | "map" | "video";
   size?: number;
+  sha256?: string;
+  status?: string;
+  records?: number;
+  notes?: string[];
+  /** A sample-case file stored once for everyone — it does not use the user's storage. */
+  shared?: boolean;
 }
 
 export interface ChatMessage {
@@ -80,6 +211,7 @@ export interface ChatMessage {
   role: "user" | "verito";
   text: string;
   refs?: string[];
+  streaming?: boolean;
 }
 
 export type Severity = "high" | "medium" | "low";
@@ -88,6 +220,13 @@ export interface ReportExcerpt {
   ref: string;
   location: string;
   text: string;
+}
+
+export interface FindingChallenge {
+  alternative: string;
+  would_confirm?: string;
+  would_refute?: string;
+  source?: string;
 }
 
 export interface ReportFinding {
@@ -108,6 +247,7 @@ export interface ReportFinding {
   qualifiers: string[];
   verify: string[];
   source: string;
+  challenge?: FindingChallenge | null;
 }
 
 export interface ReportEvent {
@@ -154,11 +294,13 @@ export interface ReportEvidence {
   records: number;
   chunks: number;
   notes: string[];
+  sha256?: string;
 }
 
 export interface StageDiagnostics {
   name: string;
-  status: AgentRun["status"];
+  status: AgentStatus;
+  reason?: string;
   duration_ms: number;
   warnings: number;
   fallbacks: number;
@@ -166,11 +308,37 @@ export interface StageDiagnostics {
   llm: { calls: number; failures: number; prompt_tokens: number; completion_tokens: number };
 }
 
+export interface HypothesisResult {
+  id: string;
+  statement: string;
+  verdict: "supported" | "contradicted" | "inconclusive";
+  confidence: string;
+  summary: string;
+  citations: { ref: string; text: string }[];
+  findings: string[];
+  refs: string[];
+  note: string;
+}
+
+export type ReviewDecision = "confirmed" | "dismissed" | "needs_follow_up";
+
+export interface FindingReview {
+  decision: ReviewDecision;
+  note: string;
+  by?: string;
+  at?: string;
+}
+
 /** The final investigation report — mirrors backend schemas/report.py. */
 export interface FinalReport {
   title: string;
   status: "final" | "partial";
+  risk_level?: "high" | "medium" | "low" | "none" | "";
   summary: string;
+  key_figures?: { label: string; value: string; hint: string }[];
+  actions?: string[];
+  plan?: CasePlan;
+  hypotheses?: HypothesisResult[];
   executive_summary: {
     establishes: string[];
     suggests: string[];
@@ -189,7 +357,9 @@ export interface FinalReport {
   next_steps: string[];
   evidence: ReportEvidence[];
   limitations: string[];
+  processing_notes?: string[];
   methodology: string[];
+  criteria?: string[];
   quality: {
     status: "passed" | "warning" | "partial" | "blocked";
     policy: string;
@@ -197,6 +367,87 @@ export interface FinalReport {
   };
   withheld: { id: string; title: string; reasons: string[] }[];
   diagnostics: Partial<Record<AgentId, StageDiagnostics>>;
+  run?: { budget?: RunBudget; decisions?: Decision[]; plan?: CasePlan };
+  reviews?: Record<string, FindingReview>;
+  changes?: ReportChanges;
   generated_by: string;
   generated_at: string;
+}
+
+export function makeEmptyRuns(): AgentRun[] {
+  return AGENTS.map((a) => ({ id: a.id, status: "idle" as const, lines: [], summary: [] }));
+}
+
+export const CASE_STATUS_LABEL: Record<CaseStatus, string> = {
+  draft: "Draft",
+  processing: "Investigating",
+  awaiting_approval: "Plan review",
+  complete: "Report ready",
+  failed: "Needs attention",
+};
+
+// ── Re-runs, activity and sharing ────────────────────────────────────────────
+
+export interface ChangedFinding {
+  id: string;
+  title: string;
+  severity: Severity;
+  was?: string;
+  note?: string;
+}
+
+/** What changed since the previous run of the case (empty on a first run). */
+export interface ReportChanges {
+  since?: string;
+  new?: ChangedFinding[];
+  resolved?: ChangedFinding[];
+  changed?: ChangedFinding[];
+  verdicts?: { id: string; statement: string; was: string; now: string }[];
+  files_added?: string[];
+  files_removed?: string[];
+}
+
+export interface ActivityEntry {
+  actor: string;
+  action: string;
+  text: string;
+  at: string;
+}
+
+export interface ShareLink {
+  token: string;
+  created_by: string;
+  created_at: string;
+  expires_at: string;
+  views: number;
+}
+
+export interface Allowance {
+  used: number;
+  /** 0 = no limit */
+  limit: number;
+  left: number | null;
+  resets_at: string | null;
+}
+
+export interface Usage {
+  unlimited: boolean;
+  runs: Allowance;
+  questions: Allowance;
+  storage: {
+    used_bytes: number;
+    limit_bytes: number;
+    case_limit_bytes: number;
+    file_limit_bytes: number;
+  };
+}
+
+export type FindingMark = "new" | "changed";
+
+/** Finding ID → the badge its card shows after a re-run. */
+export function findingMarks(changes?: ReportChanges): Record<string, FindingMark> {
+  const marks: Record<string, FindingMark> = {};
+  changes?.changed?.forEach((f) => (marks[f.id] = "changed"));
+  changes?.new?.forEach((f) => (marks[f.id] = "new"));
+  return marks;
 }

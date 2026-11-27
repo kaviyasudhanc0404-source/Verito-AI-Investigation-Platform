@@ -29,6 +29,7 @@ from app.agents.base import AgentResult, AgentRun, PipelineContext
 from app.services.case_model import Case
 from app.services.identities import Entity
 from app.services.records import compact, kind_name
+from app.services.values import id_type
 
 INVOLVEMENT_CRITERIA = {
     "High": "Requires further review — named in at least one validated high-severity finding.",
@@ -38,7 +39,8 @@ INVOLVEMENT_CRITERIA = {
 _INVESTIGATOR_TITLE = re.compile(r"audit|compliance|investigat", re.IGNORECASE)
 _TITLE_AFTER_NAME = r",\s*((?:[A-Z][A-Za-z&-]*\s){0,4}(?:Officer|Auditor|Manager|Executive|Head|Director|Engineer|Analyst))"
 _INVOLVEMENT_ORDER = {"High": 0, "Medium": 1, "Low": 2, "": 3}
-_CATEGORY_ORDER = {"Employee": 0, "Vendor contact": 1, "User account": 2, "Witness": 3, "Investigation team": 4}
+_CATEGORY_ORDER = {"Employee": 0, "Vendor contact": 1, "Other person": 2, "User account": 3, "Witness": 4,
+                   "Investigation team": 5}
 # Fields naming who did what to the record they belong to.
 _ACTION_FIELDS = {"requestedby": "requested", "approvedby": "approved", "createdby": "created",
                   "preparedby": "prepared", "reviewedby": "reviewed", "submittedby": "submitted"}
@@ -82,8 +84,11 @@ def _profile(case: Case, subject: Entity, refs: set[str], named_in: list[dict], 
         category, role = "Investigation team", title
     elif statement and not (named_in or actions):
         category, role = "Witness", title or "Witness"
-    else:
+    elif title or any(id_type(i) == "employee" for i in subject.ids):
         category, role = "Employee", title
+    else:
+        # named in the evidence without an employee record: not presumed to work for the organisation
+        category, role = "Other person", "Named in the evidence"
 
     ids = ", ".join(f["id"] for f in named_in)
     if category in {"Investigation team", "Witness"}:

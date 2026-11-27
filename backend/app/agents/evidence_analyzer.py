@@ -29,7 +29,8 @@ from pydantic import BaseModel
 from app.agents.base import AgentResult, AgentRun, PipelineContext
 from app.database import collections
 from app.services.case_model import Case
-from app.services.llm_service import chat_completion_json, estimate_tokens, failure_reason
+from app.services.llm_service import (chat_completion_json, completion_budget, estimate_tokens, failure_reason,
+                                      token_limit)
 from app.services.validation import ACCUSATORY
 from app.services.values import find_amounts, find_dates, find_ids, format_amount, split_sentences
 from app.services.vector_store import get_investigation_chunks
@@ -120,9 +121,15 @@ async def _analyse_narrative(chunks: list[dict], agent: AgentRun) -> tuple[dict[
     """Return ({evidence_id: {p,o,l,s,f,method}}, fallback_chunk_count)."""
     extracted: dict[str, dict] = {}
     fallback = 0
-    batches = _batches(chunks)
-    for number, batch in enumerate(batches, start=1):
-        await agent.log("scan", f"Analysing narrative batch {number}/{len(batches)} ({_label(batch)})...")
+    remaining, number = list(chunks), 0
+    while remaining:
+        # Batches are sized as we go: once the provider reports its tokens-per-minute limit, each request
+        # is kept well inside it, so small plans are paced instead of rejected as "too large".
+        batch = _next_batch(remaining)
+        remaining = remaining[len(batch):]
+        number += 1
+        estimate = number + len(_batches(remaining, _input_budget()))
+        await agent.log("scan", f"Analysing narrative batch {number}/{estimate} ({_label(batch)})...")
         results, failed, reason = await _extract(batch)
         for chunk in failed:
             results[_chunk_id(chunk)] = {"s": _factual_sentences(chunk["text"])}
@@ -167,12 +174,27 @@ async def _extract(batch: list[dict]) -> tuple[dict[str, dict], list[dict], str]
         return {**first, **second}, first_failed + second_failed, first_reason or second_reason
 
 
-def _batches(chunks: list[dict]) -> list[list[dict]]:
+def _input_budget() -> int:
+    """Input tokens per batch: the default, or less when the account's tokens-per-minute limit is small."""
+    limit = token_limit()
+    if not limit:
+        return _BATCH_INPUT_TOKENS
+    # request ≈ input + per-chunk output + reasoning headroom; keep it within ~85% of the per-minute limit
+    reserve = completion_budget(_OUTPUT_TOKENS_PER_CHUNK * 4 + 200) - _OUTPUT_TOKENS_PER_CHUNK * 4
+    usable = int(limit * 0.85) - reserve
+    return max(600, min(_BATCH_INPUT_TOKENS, int(usable * 0.55)))
+
+
+def _next_batch(chunks: list[dict]) -> list[dict]:
+    return _batches(chunks, _input_budget())[0]
+
+
+def _batches(chunks: list[dict], budget: int = _BATCH_INPUT_TOKENS) -> list[list[dict]]:
     batches: list[list[dict]] = []
     tokens = 0
     for chunk in chunks:
         size = estimate_tokens(chunk["text"]) + 30
-        if batches and tokens + size <= _BATCH_INPUT_TOKENS and batches[-1][-1]["evidence_id"] == chunk["evidence_id"]:
+        if batches and tokens + size <= budget and batches[-1][-1]["evidence_id"] == chunk["evidence_id"]:
             batches[-1].append(chunk)
             tokens += size
         else:

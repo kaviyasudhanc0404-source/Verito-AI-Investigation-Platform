@@ -130,6 +130,7 @@ async def test_update_investigation_rename_and_pin():
         "inv_abc123",
         title="Renamed Case",
         pinned=True,
+        prompt=None,
     )
 
 
@@ -240,8 +241,22 @@ async def test_delete_investigation_removes_only_selected_chat_mongo_artifacts()
     chat_messages = MagicMock()
     chat_messages.delete_many = AsyncMock()
 
+    run_events = MagicMock()
+    run_events.delete_many = AsyncMock()
+
+    llm_cache = MagicMock()
+    llm_cache.delete_many = AsyncMock()
+    shares = MagicMock()
+    shares.delete_many = AsyncMock()
+    activity_log = MagicMock()
+    activity_log.delete_many = AsyncMock()
+
     with (
-        patch("app.services.investigation_service._delete_investigation_uploads"),
+        patch("app.database.collections.shares", return_value=shares),
+        patch("app.database.collections.activity", return_value=activity_log),
+        patch("app.services.investigation_service._delete_stored_files", new=AsyncMock()) as stored_files,
+        patch("app.database.collections.run_events", return_value=run_events),
+        patch("app.database.collections.llm_cache", return_value=llm_cache),
         patch("app.database.collections.investigations", return_value=investigations),
         patch("app.database.collections.evidence", return_value=evidence),
         patch("app.database.collections.agent_runs", return_value=agent_runs),
@@ -259,3 +274,32 @@ async def test_delete_investigation_removes_only_selected_chat_mongo_artifacts()
     agent_runs.delete_many.assert_awaited_once_with({"investigation_id": "inv_keep_scope"})
     reports.delete_many.assert_awaited_once_with({"investigation_id": "inv_keep_scope"})
     chat_messages.delete_many.assert_awaited_once_with(scoped_user_filter)
+    run_events.delete_many.assert_awaited_once_with({"investigation_id": "inv_keep_scope"})
+    llm_cache.delete_many.assert_awaited_once_with({"investigation_id": "inv_keep_scope"})
+    shares.delete_many.assert_awaited_once_with({"investigation_id": "inv_keep_scope"})
+    activity_log.delete_many.assert_awaited_once_with({"investigation_id": "inv_keep_scope"})
+    stored_files.assert_awaited_once_with("usr_owner", "inv_keep_scope", [])
+
+
+@pytest.mark.asyncio
+async def test_delete_investigation_keeps_records_when_storage_fails():
+    """If the bucket cannot be reached, no MongoDB record is removed (so the delete can be retried)."""
+    from app.core.exceptions import ServiceException
+    from app.services import investigation_service
+
+    class FakeCursor:
+        async def to_list(self, length=None):
+            return []
+
+    evidence = MagicMock()
+    evidence.find.return_value = FakeCursor()
+    investigations = MagicMock()
+    investigations.delete_one = AsyncMock()
+    with (
+        patch("app.services.evidence_service.delete_case_files", new=AsyncMock(side_effect=OSError("offline"))),
+        patch("app.database.collections.evidence", return_value=evidence),
+        patch("app.database.collections.investigations", return_value=investigations),
+    ):
+        with pytest.raises(ServiceException):
+            await investigation_service.delete_investigation("inv_x", "usr_owner")
+    investigations.delete_one.assert_not_awaited()

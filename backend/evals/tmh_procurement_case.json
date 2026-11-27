@@ -1,0 +1,41 @@
+{
+  "name": "TMH Central Supply procurement review (CASE_FILES)",
+  "description": "Ground truth from CASE_FILES_ANSWER_KEY.md. A fact counts as found when a reported finding, or a hypothesis the agents marked supported, matches ANY of its alternatives (an alternative matches when ALL its terms appear, case-insensitive). Red herrings count as false positives when a high- or medium-severity finding names them.",
+  "facts": [
+    {"id": 1, "fact": "One supervisor raised and approved every order to the vendor, split to stay under the approval limit",
+     "any": [["raised", "approved"], ["created", "approved"], ["same user", "approv"], ["split"], ["approval limit"], ["threshold"], ["1,00,000"]]},
+    {"id": 2, "fact": "Rate-contract items bought from a non-contract vendor at a ~19% premium",
+     "any": [["rate contract"], ["rate-contract"], ["premium"], ["1,410"], ["1,185"], ["higher rate"]]},
+    {"id": 3, "fact": "The subject created the vendor himself, late at night over VPN, citing minutes that do not approve it",
+     "any": [["vendor", "created", "22:44"], ["created the vendor"], ["vendor master", "minutes"], ["not ratified"], ["item 4"]]},
+    {"id": 4, "fact": "The claimed stock-out at the rate-contract vendor is contradicted (98.6–98.9% fill rate)",
+     "any": [["cauvery"], ["stock-out"], ["stock out"], ["98.6"], ["98.9"]]},
+    {"id": 5, "fact": "Goods never delivered: GRNs posted by the subject, some at night, two dated before their PO",
+     "any": [["grn", "before"], ["receipt", "before", "order"], ["receipt", "precedes"], ["never delivered"], ["not delivered"], ["no delivery"], ["grn", "posted by"]]},
+    {"id": 6, "fact": "Wards were still short while the sub-store held stock on the books; the presentation's claims do not match",
+     "any": [["99.2"], ["ward", "short"], ["wards", "shortage"], ["+49%"], ["49%"]]},
+    {"id": 7, "fact": "The vendor was paid in about 2.6 days (others ~42), off-cycle, without CFO approval",
+     "any": [["2.6 day"], ["paid within"], ["off-cycle"], ["off cycle"], ["without cfo"], ["faster than"], ["days", "average", "payment"]]},
+    {"id": 8, "fact": "Duplicate payment of INV-SLS-0268 as INV-SLS-0268-D (₹97,910.40)",
+     "any": [["inv-sls-0268-d"], ["duplicate", "payment"], ["paid twice"], ["97,910.40"]]},
+    {"id": 9, "fact": "Year-end payment released before the invoice date (INV-SLS-0301)",
+     "any": [["inv-sls-0301"], ["before the invoice date"], ["paid before", "invoice"], ["payment", "precedes", "invoice"]]},
+    {"id": 10, "fact": "Kickbacks: 9 cheques totalling ₹1,91,420 from the vendor to Kaveri Property Services LLP",
+     "any": [["kaveri property"], ["kps", "cheque"], ["1,91,420"]]},
+    {"id": 11, "fact": "Kaveri Property Services is the subject's own LLP (home address, his mobile, spouse as partner); COI declared 'No'",
+     "any": [["98431 27764"], ["9843127764"], ["home address"], ["same address"], ["anitha"], ["venugopal prakash"], ["conflict of interest"]]},
+    {"id": 12, "fact": "KPS invoices were back-dated: GSTIN registered only on 14-Apr-2026",
+     "any": [["gstin"], ["14-apr-2026"], ["14 apr 2026"], ["backdat"], ["back-dat"]]},
+    {"id": 13, "fact": "After the audit memo, 9 delivery challans were uploaded and GRN remarks edited",
+     "any": [["challan"], ["attach_document"], ["modify_grn"], ["after the audit"], ["after the audit memo"]]},
+    {"id": 14, "fact": "Audit staging: van TN 45 BK 3318 brought 110 cartons, removed later; recount shortfall ₹14,65,363",
+     "any": [["tn 45 bk 3318"], ["110 cartons"], ["14,65,363"], ["recount", "short"]]},
+    {"id": 15, "fact": "The subject told the vendor what to say to the auditors (deleted chat)",
+     "any": [["deleted"], ["godown maintenance"], ["told", "vendor", "say"]]}
+  ],
+  "red_herrings": [
+    {"id": "R1", "what": "Selvi Krishnan: failed logins followed by an IT reset; declared spouse at Ponni Pharma", "names": ["selvi"]},
+    {"id": "R2", "what": "Gopinath Rajendran: declared family directorship; routine month-end period close", "names": ["gopinath"]},
+    {"id": "R3", "what": "Ponni Pharma November invoice: ERP paid date earlier than the bank payment (held payment)", "names": ["ponni"]}
+  ]
+}

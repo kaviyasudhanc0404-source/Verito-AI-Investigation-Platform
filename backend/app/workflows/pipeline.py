@@ -1,19 +1,27 @@
 """
 workflows/pipeline.py
 ---------------------
-Runs the seven-agent investigation pipeline and fans its live events out to any
-number of SSE subscribers.
+The Orchestrator — plans the investigation, dispatches the agents, checks their
+results and decides what happens next. Every decision is logged with its reason
+and streamed to the analyst ("orchestrator_decision" events).
 
-    collector → analyzer → timeline → linker → validator → subject → report
+    Collector → Analyzer → Planner ──(optional analyst approval)──┐
+                                                                    ▼
+             ┌──────────── Timeline ─┐                      (parallel)
+             └──────────── Linker ───┴→ Validator → Researcher? → Challenger? → Subject → Report
 
-  • One run per investigation: a page refresh, reconnect or second tab attaches
-    to the run in progress (and receives the events so far) instead of starting
-    a new one.
-  • If a step fails or is blocked, later steps are marked as skipped.
-  • Every stage's status, duration, counts, fallbacks and LLM usage are recorded
-    as diagnostics and attached to the saved report.
-  • At the end the investigation status is set to "complete" or "failed", and an
-    untitled case takes its title from the report.
+  • Required stages (evidence, case model, report) stop the run if they fail; any
+    other failure is reported as a limitation and the run continues.
+  • Optional agents run only when the orchestrator decides they add value AND the
+    run's token budget allows it (free LLM plans have daily limits). A skipped agent
+    is shown as "skipped" with the reason.
+  • The LLM never decides facts: agents use deterministic checks for matching,
+    arithmetic and validation, and every AI statement is grounded before it is kept.
+  • Every stage's status, duration, counts, fallbacks and LLM usage are recorded as
+    diagnostics; the run's budget and decision log are attached to the report.
+
+The run lifecycle (persisted events, heartbeats, resume, plan approval) lives in
+app/workflows/runs.py; this module only runs one pass and emits events.
 """
 
 from __future__ import annotations
@@ -21,49 +29,114 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from dataclasses import dataclass, field
 
 from app.agents import (
-    evidence_analyzer, evidence_collector, evidence_linker, finding_validator,
-    report_generator, subject_analyzer, timeline_builder,
+    challenger, evidence_analyzer, evidence_collector, evidence_linker, finding_validator, planner,
+    report_generator, researcher, subject_analyzer, timeline_builder,
 )
 from app.agents.base import AgentResult, AgentRun, PipelineContext, reset_agent_runs
+from app.core.config import get_settings
 from app.services import investigation_service, report_service
-from app.services.llm_service import track_usage
+from app.services.llm_service import budget_left, run_budget, track_usage, use_cache
 
 logger = logging.getLogger(__name__)
 
 STAGES = (
     ("collector", "Evidence Collector", evidence_collector.run),
     ("analyzer", "Evidence Analyzer", evidence_analyzer.run),
+    ("planner", "Case Planner", planner.run),
     ("timeline", "Timeline Builder", timeline_builder.run),
     ("linker", "Evidence Linker", evidence_linker.run),
     ("validator", "Finding Validator", finding_validator.run),
+    ("researcher", "Evidence Researcher", researcher.run),
+    ("challenger", "Challenger", challenger.run),
     ("subject", "Subject Analyzer", subject_analyzer.run),
     ("report", "Report Generator", report_generator.run),
 )
 UNTITLED = "Untitled case"
+# Stages every later stage depends on (evidence text, the case model) and the report itself.
+_REQUIRED = {"collector", "analyzer", "report"}
+# Execution order; stages in one group run concurrently.
+_GROUPS = (("collector",), ("analyzer",), ("planner",), ("timeline", "linker"), ("validator",),
+           ("researcher",), ("challenger",), ("subject",), ("report",))
+# Tokens an optional agent is expected to need; it is skipped when the budget cannot cover it.
+_OPTIONAL_COST = {"researcher": 30_000, "challenger": 6_000}
 
 
-async def run_investigation_pipeline(investigation_id: str, user_id: str, prompt: str, emit) -> str:
-    """Run every stage in order. Returns the final investigation status."""
-    ctx = PipelineContext(investigation_id, user_id, prompt, emit)
-    await reset_agent_runs(investigation_id)
-    await investigation_service.update_investigation_status(investigation_id, "processing")
+class Orchestrator:
+    def __init__(self, ctx: PipelineContext, review_plan: bool) -> None:
+        self.ctx = ctx
+        self.review_plan = review_plan
+        self.stop_reason = ""
 
-    skip_reason = ""
-    for agent_id, name, step in STAGES:
+    async def decide(self, text: str, kind: str = "info", agent_id: str = "") -> None:
+        decision = {"text": text, "kind": kind, "agent_id": agent_id, "at": round(time.time())}
+        self.ctx.decisions.append(decision)
+        await self.ctx.emit("orchestrator_decision", decision)
+
+    async def run(self) -> str:
+        ctx = self.ctx
+        for group in _GROUPS:
+            if self.stop_reason:
+                for agent_id in group:
+                    await self._finish_unrun(agent_id, "blocked", self.stop_reason)
+                continue
+            runnable = []
+            for agent_id in group:
+                reason = await self._should_skip(agent_id)
+                if reason:
+                    await self._finish_unrun(agent_id, "skipped", reason)
+                else:
+                    runnable.append(agent_id)
+            if len(runnable) > 1:
+                await self.decide(f"Running {' and '.join(_name(a) for a in runnable)} in parallel — "
+                                  "they only depend on the case model.", "parallel")
+            await asyncio.gather(*(self._stage(agent_id) for agent_id in runnable))
+            await ctx.emit("budget", _budget_payload())
+            if group == ("planner",) and self.review_plan and not ctx.approved_plan and not self.stop_reason:
+                return "awaiting_approval"
+        return "failed" if self.stop_reason else "complete"
+
+    async def _should_skip(self, agent_id: str) -> str:
+        """The orchestrator's policy for optional agents. Returns a reason to skip, or ''."""
+        ctx = self.ctx
+        left = budget_left()
+        if agent_id == "researcher":
+            hypotheses = ctx.plan.get("hypotheses", [])
+            files = ctx.outputs.get("collector", {}).get("evidence_ids", [])
+            if not hypotheses:
+                return "No hypotheses were planned, so there is nothing to test."
+            if not files:
+                return "No indexed evidence to search."
+            if left is not None and left < _OPTIONAL_COST["researcher"]:
+                await self.decide(f"Skipping hypothesis research: only {left:,} AI tokens left in this run's budget.",
+                                  "budget", agent_id)
+                return f"Skipped to stay within the AI budget ({left:,} tokens left)."
+            await self.decide(f"Testing {min(len(hypotheses), 4)} hypotheses against the evidence with the "
+                              "Evidence Researcher.", "dispatch", agent_id)
+        if agent_id == "challenger":
+            findings = [f for f in ctx.outputs.get("validator", {}).get("findings", [])
+                        if f.get("severity") in {"high", "medium"} and f.get("source") == "rule"]
+            if not findings:
+                return "No high or medium findings to challenge."
+            if left is not None and left < _OPTIONAL_COST["challenger"]:
+                await self.decide("Skipping the Challenger: the AI budget is nearly used up.", "budget", agent_id)
+                return "Skipped to stay within the AI budget."
+            await self.decide(f"{len(findings)} high/medium finding(s) — asking the Challenger for alternative "
+                              "explanations before reporting.", "dispatch", agent_id)
+        return ""
+
+    async def _stage(self, agent_id: str) -> None:
+        ctx = self.ctx
+        name, step = _stage_fn(agent_id)
         agent = AgentRun(ctx, agent_id)
-        if skip_reason:
-            await agent.finish(AgentResult({}, ["Skipped"], "blocked", skip_reason))
-            continue
         await agent.start()
         started = time.perf_counter()
         with track_usage() as usage:
             try:
                 result = await step(ctx, agent)
             except Exception as exc:
-                logger.exception("%s failed for %s", name, investigation_id)
+                logger.exception("%s failed for %s", name, ctx.investigation_id)
                 result = AgentResult({}, ["Failed"], "failed", f"{name} stopped unexpectedly: {exc}")
                 await agent.log("error", result.reason)
         await agent.finish(result)
@@ -73,12 +146,92 @@ async def run_investigation_pipeline(investigation_id: str, user_id: str, prompt
             "duration_ms": round((time.perf_counter() - started) * 1000),
             "warnings": agent.warnings, "fallbacks": agent.fallbacks, "counts": result.counts, "llm": usage.to_dict(),
         }
-        if result.status in {"failed", "blocked"}:
-            skip_reason = f"Skipped because the {name} step did not complete."
+        await self._review(agent_id, name, result)
 
-    status = "failed" if skip_reason else "complete"
+    async def _review(self, agent_id: str, name: str, result: AgentResult) -> None:
+        """Check a finished stage and decide how the run continues."""
+        if result.status == "blocked" or (result.status == "failed" and agent_id in _REQUIRED):
+            self.stop_reason = f"Skipped because the {name} step did not complete."
+            await self.decide(f"{name} did not complete ({result.reason or result.status}) — stopping the run.",
+                              "stop", agent_id)
+        elif result.status == "failed":
+            logger.warning("%s failed for %s; continuing without it", name, self.ctx.investigation_id)
+            await self.decide(f"{name} failed; continuing without it (noted in the report's limitations).",
+                              "recover", agent_id)
+        elif result.status == "completed_with_fallback":
+            await self.decide(f"{name} used rule-based fallbacks where the AI service did not respond; "
+                              "its results remain validated.", "recover", agent_id)
+        if agent_id == "collector" and result.status not in {"failed", "blocked"}:
+            counts = result.counts or {}
+            if counts.get("failed"):
+                await self.decide(f"{counts['failed']} file(s) could not be read; analysing the "
+                                  f"{counts.get('indexed', 0)} that could.", "recover", agent_id)
+        if agent_id == "planner" and self.ctx.plan:
+            await self.ctx.emit("plan_ready", {"plan": self.ctx.plan, "review": self.review_plan
+                                               and not self.ctx.approved_plan})
+            if self.review_plan and not self.ctx.approved_plan:
+                await self.decide("Plan ready — waiting for the analyst to approve or edit it.", "approval", agent_id)
+        if agent_id == "validator":
+            output = self.ctx.outputs.get("validator", {})
+            accepted, rejected = len(output.get("findings", [])), len(output.get("rejected", []))
+            if rejected:
+                await self.decide(f"The Validator withheld {rejected} candidate finding(s) that failed evidence "
+                                  f"checks; {accepted} go forward.", "quality", agent_id)
+
+    async def _finish_unrun(self, agent_id: str, status: str, reason: str) -> None:
+        agent = AgentRun(self.ctx, agent_id)
+        await agent.finish(AgentResult({}, ["Skipped"] if status == "skipped" else ["Blocked"], status, reason))
+        self.ctx.diagnostics[agent_id] = {"name": _name(agent_id), "status": status, "reason": reason,
+                                          "duration_ms": 0, "warnings": 0, "fallbacks": 0, "counts": {},
+                                          "llm": {"calls": 0, "failures": 0, "prompt_tokens": 0,
+                                                  "completion_tokens": 0, "errors": []}}
+
+
+def _stage_fn(agent_id: str):
+    for stage_id, name, step in STAGES:
+        if stage_id == agent_id:
+            return name, step
+    raise KeyError(agent_id)
+
+
+def _name(agent_id: str) -> str:
+    return next((name for stage_id, name, _ in STAGES if stage_id == agent_id), agent_id)
+
+
+def _budget_payload() -> dict:
+    from app.services.llm_service import _run_budget
+
+    budget = _run_budget.get()
+    return budget.to_dict() if budget else {}
+
+
+async def run_investigation_pipeline(investigation_id: str, user_id: str, prompt: str, emit, *,
+                                     review_plan: bool = False, approved_plan: dict | None = None) -> str:
+    """One orchestrated pass. Returns "complete", "failed" or "awaiting_approval"."""
+    settings = get_settings()
+    ctx = PipelineContext(investigation_id, user_id, prompt, emit)
+    ctx.approved_plan = approved_plan
+    orchestrator = Orchestrator(ctx, review_plan)
+    await reset_agent_runs(investigation_id)
+    await investigation_service.update_investigation_status(investigation_id, "processing")
+
+    with run_budget(settings.run_token_budget) as budget, use_cache(investigation_id):
+        await orchestrator.decide(
+            "Starting the investigation" + (" with the approved plan" if approved_plan else "")
+            + f" — AI budget for this run: {settings.run_token_budget:,} tokens.", "start")
+        status = await orchestrator.run()
+        run_summary = {"budget": budget.to_dict(), "decisions": ctx.decisions, "plan": ctx.plan}
+
+    if status == "awaiting_approval":
+        await investigation_service.update_investigation_status(investigation_id, "awaiting_approval")
+        await emit("investigation_completed", {"investigation_id": investigation_id, "status": status})
+        return status
+
     if "report" in ctx.diagnostics and ctx.diagnostics["report"]["status"] not in {"failed", "blocked"}:
-        await report_service.update_report(investigation_id, diagnostics=ctx.diagnostics)
+        await report_service.update_report(investigation_id, diagnostics=ctx.diagnostics, run=run_summary)
+    await orchestrator.decide("Investigation complete — report ready." if status == "complete"
+                              else "Investigation stopped before the report could be written.",
+                              "done" if status == "complete" else "stop")
     await investigation_service.update_investigation_status(investigation_id, status)
     title = ctx.outputs.get("report", {}).get("title")
     if title:
@@ -87,59 +240,3 @@ async def run_investigation_pipeline(investigation_id: str, user_id: str, prompt
             await investigation_service.update_investigation(investigation_id, title=title)
     await emit("investigation_completed", {"investigation_id": investigation_id, "status": status})
     return status
-
-
-# ── Live run registry (one run per investigation, many subscribers) ──────────
-
-@dataclass
-class _LiveRun:
-    task: asyncio.Task | None = None
-    history: list[tuple[str, dict]] = field(default_factory=list)
-    subscribers: set[asyncio.Queue] = field(default_factory=set)
-
-    async def emit(self, event: str, payload: dict) -> None:
-        self.history.append((event, payload))
-        for queue in self.subscribers:
-            queue.put_nowait((event, payload))
-
-_LIVE_RUNS: dict[str, _LiveRun] = {}
-
-
-def _finished(investigation_id: str, live: _LiveRun, task: asyncio.Task) -> None:
-    if not task.cancelled() and task.exception():
-        logger.error("Pipeline crashed for %s", investigation_id, exc_info=task.exception())
-    for queue in live.subscribers:
-        queue.put_nowait(None)
-    if _LIVE_RUNS.get(investigation_id) is live:
-        del _LIVE_RUNS[investigation_id]
-
-
-def subscribe(investigation_id: str, user_id: str, prompt: str) -> asyncio.Queue:
-    """Attach to the investigation's live run, starting one if none is active.
-
-    The queue first receives every event emitted so far, then live events, then
-    None when the run ends.
-    """
-    live = _LIVE_RUNS.get(investigation_id)
-    if live is None or live.task is None or live.task.done():
-        live = _LiveRun()
-        _LIVE_RUNS[investigation_id] = live
-        live.task = asyncio.create_task(run_investigation_pipeline(investigation_id, user_id, prompt, live.emit))
-        live.task.add_done_callback(lambda task: _finished(investigation_id, live, task))
-
-    queue: asyncio.Queue = asyncio.Queue()
-    for item in live.history:
-        queue.put_nowait(item)
-    live.subscribers.add(queue)
-    return queue
-
-
-def unsubscribe(investigation_id: str, queue: asyncio.Queue) -> None:
-    live = _LIVE_RUNS.get(investigation_id)
-    if live:
-        live.subscribers.discard(queue)
-
-
-def is_running(investigation_id: str) -> bool:
-    live = _LIVE_RUNS.get(investigation_id)
-    return bool(live and live.task and not live.task.done())

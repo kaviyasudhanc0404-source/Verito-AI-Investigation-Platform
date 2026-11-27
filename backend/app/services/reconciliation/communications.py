@@ -12,6 +12,7 @@ Closeness in time is reported as a fact to explain, never as proof of intent.
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -24,6 +25,7 @@ from app.services.reconciliation.procurement import audit_steps
 
 NAME = "Communications"
 _CONTACT_WINDOW = timedelta(minutes=30)
+_MAX_LINES = 8
 
 
 @dataclass
@@ -54,32 +56,35 @@ def contacts(case: Case) -> list[Contact]:
 
 def _contact_during_action(case: Case) -> list[Observation]:
     all_contacts = contacts(case)
-    by_person: dict[str, list[tuple]] = {}
+    by_pair: dict[tuple[str, str], list[tuple]] = {}
     for doc in case.documents.values():
         counterparty = case.registry.resolve(doc.value("vendor"))
-        steps = audit_steps(case, doc.doc_id)
-        if not counterparty or len(steps) < 2:
+        steps = _create_and_approve(case, doc.doc_id)
+        if not counterparty or not steps:
             continue
         start, end = case.sort_key(steps[0]), case.sort_key(steps[-1])
         actor = case.registry.resolve(steps[0].role("actor"))
         for contact in all_contacts:
             if actor and _between(contact, actor, counterparty) and start - _CONTACT_WINDOW <= contact.when <= end + _CONTACT_WINDOW:
-                by_person.setdefault(actor.key, []).append((doc, contact, steps))
+                by_pair.setdefault((actor.key, counterparty.key), []).append((doc, contact, steps))
+                break                              # one contact is enough to show it for this document
 
     observations = []
-    for key, hits in by_person.items():
-        person = case.registry.get(key)
-        counterparty = case.registry.resolve(hits[0][0].value("vendor"))
+    for (key, party_key), hits in by_pair.items():
+        person, counterparty = case.registry.get(key), case.registry.get(party_key)
+        hits.sort(key=lambda hit: hit[1].when)
         lines = [
             f"{day(contact.record.when.local)}: {contact.channel} at {contact.record.when.local:%H:%M}, while "
             f"{doc.doc_id} was created ({steps[0].when.local:%H:%M}) and approved ({steps[-1].when.local:%H:%M})"
             for doc, contact, steps in hits
-        ]
+        ][:_MAX_LINES]
+        if len(hits) > _MAX_LINES:
+            lines.append(f"and {len(hits) - _MAX_LINES} more orders")
         records = [r for doc, contact, steps in hits for r in (*doc.records, contact.record, *steps)]
         observations.append(Observation(
             title=f"{person.name} contacted {counterparty.name} while approving its purchase orders",
-            detail=f"{person_label(person)} was in contact with {counterparty.name} during the approval of its "
-                   "orders — " + "; ".join(lines) + ".",
+            detail=f"{person_label(person)} was in contact with {counterparty.name} within 30 minutes of creating "
+                   f"and approving {len(hits)} of its orders — " + "; ".join(lines) + ".",
             severity="high", category="Communications", records=records, subjects=[key, counterparty.key],
             basis="pattern", rule="communications.contact_during_action",
             why="Direct contact with a supplier while approving its orders may indicate a close relationship "
@@ -126,6 +131,22 @@ def _contact_volume(case: Case) -> list[Observation]:
 
 
 RULES = (_contact_during_action, _contact_volume)
+
+_CREATE = re.compile(r"CREATE|RAISE|SUBMIT|INITIAT", re.IGNORECASE)
+_APPROVE = re.compile(r"APPROV|AUTHORI|SANCTION|RELEASE", re.IGNORECASE)
+_MAX_ACTION_SPAN = timedelta(days=7)
+
+
+def _create_and_approve(case: Case, doc_id: str) -> list[Record]:
+    """The creation step and the first approval after it for one document — later activity on the same
+    record (attachments, edits months afterwards) is not part of the approval window."""
+    steps = audit_steps(case, doc_id)
+    created = next((s for s in steps if _CREATE.search(s.role("action"))), None)
+    if not created:
+        return []
+    approved = next((s for s in steps if _APPROVE.search(s.role("action"))
+                     and case.sort_key(created) <= case.sort_key(s) <= case.sort_key(created) + _MAX_ACTION_SPAN), None)
+    return [created, approved] if approved else []
 
 
 def _between(contact: Contact, person: Entity, org: Entity) -> bool:

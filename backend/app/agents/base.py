@@ -1,7 +1,8 @@
 """
 agents/base.py
 --------------
-Shared plumbing for the seven investigation agents.
+Shared plumbing for the investigation agents run by the orchestrator
+(app/workflows/pipeline.py).
 
   PipelineContext — what every agent receives: ids, the investigation question,
                     earlier agents' outputs, the shared Case model, the reconciliation
@@ -11,11 +12,12 @@ Shared plumbing for the seven investigation agents.
   AgentResult     — what an agent returns: output, summary chips, status and counts.
 
 Statuses (most severe last):
-  idle (pending) · running · done · completed_with_warnings · completed_with_fallback · failed · blocked
+  idle (pending) · running · done · completed_with_warnings · completed_with_fallback · skipped · failed · blocked
+  (skipped = the orchestrator decided the agent was not needed, or not affordable within the run's budget)
 
 SSE events emitted (consumed by the frontend):
   agent_started, agent_activity, agent_completed, agent_completed_with_warnings,
-  agent_completed_with_fallback, agent_failed, agent_blocked
+  agent_completed_with_fallback, agent_failed, agent_blocked, agent_skipped
 """
 
 from __future__ import annotations
@@ -28,7 +30,9 @@ from app.utils.datetime_utils import utcnow
 
 Emitter = Callable[[str, dict], Awaitable[None]]
 
-AGENT_IDS = ("collector", "analyzer", "timeline", "linker", "validator", "subject", "report")
+# Display order (the orchestrator decides what actually runs, and when).
+AGENT_IDS = ("collector", "analyzer", "planner", "timeline", "linker", "validator", "researcher", "challenger",
+             "subject", "report")
 
 _EVENT_BY_STATUS = {
     "done": "agent_completed",
@@ -36,6 +40,7 @@ _EVENT_BY_STATUS = {
     "completed_with_fallback": "agent_completed_with_fallback",
     "failed": "agent_failed",
     "blocked": "agent_blocked",
+    "skipped": "agent_skipped",
 }
 
 
@@ -58,6 +63,9 @@ class PipelineContext:
     case: object | None = None          # app.services.case_model.Case, set by the analyzer
     observations: list = field(default_factory=list)   # reconciliation Observations, set by the linker
     diagnostics: dict[str, dict] = field(default_factory=dict)
+    plan: dict = field(default_factory=dict)            # the Case Planner's investigation plan
+    approved_plan: dict | None = None                   # a plan the analyst approved (or edited)
+    decisions: list[dict] = field(default_factory=list)  # the orchestrator's decision log
 
 
 class AgentRun:
@@ -101,12 +109,13 @@ class AgentRun:
 
     async def finish(self, result: AgentResult) -> None:
         await _update(self._filter, {
-            "status": result.status, "summary": result.summary, "output": result.output, "updated_at": utcnow(),
+            "status": result.status, "summary": result.summary, "output": _storable(result.output),
+            "reason": result.reason, "updated_at": utcnow(),
         })
         payload: dict = {"agent_id": self.agent_id}
         if result.status == "failed":
             payload["error"] = result.reason or "Agent failed."
-        if result.status == "blocked":
+        if result.status in {"blocked", "skipped"}:
             payload["reason"] = result.reason or "Blocked by an earlier step."
         await self.ctx.emit(_EVENT_BY_STATUS.get(result.status, "agent_completed"), payload)
 
@@ -126,3 +135,13 @@ async def _update(query: dict, values: dict, insert: dict | None = None) -> None
     if insert:
         update["$setOnInsert"] = insert
     await collections.agent_runs().update_one(query, update, upsert=True)
+
+
+def _storable(output: dict) -> dict:
+    """Agent output kept on the agent_run document — large outputs are trimmed (16 MB document limit)."""
+    import json
+
+    try:
+        return output if len(json.dumps(output, default=str)) < 2_000_000 else {"trimmed": True}
+    except (TypeError, ValueError):
+        return {}

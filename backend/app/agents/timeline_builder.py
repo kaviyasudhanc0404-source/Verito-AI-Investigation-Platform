@@ -47,6 +47,8 @@ CATEGORY_WEIGHT = {
     "System activity": 2, "Call": 2, "Record": 1, "Chat": 1, "Email": 1, "Statement": 1, "Document": 1,
 }
 _CONTEXT_CATEGORIES = {"Vendor", "Statement"}      # reference data: frames the period, does not define it
+_ACTIVITY_CATEGORIES = {"Payment", "Purchase order", "Approval", "Invoice", "Access", "System activity", "Call",
+                        "Chat", "Email"}
 _SIGN_IN = re.compile(r"^(?:log\s?-?in|logon|sign\s?-?in)$", re.IGNORECASE)
 _SIGN_OUT = re.compile(r"^(?:log\s?-?out|logoff|sign\s?-?out)$", re.IGNORECASE)
 _ROUTINE_OUTCOME = re.compile(r"^(?:success(?:ful)?|completed|ok|done)$", re.IGNORECASE)
@@ -144,8 +146,8 @@ def _record_events(case: Case, r: Record) -> list[Event]:
         events.append(("", f"{vendor} issued invoice {rid}" + (f" against {po}" if po else "") + f" — {money(amount)}.",
                        "Invoice", ("inv", rid)))
         paid_key = next((k for k in ("paiddate", "paidon") if r.value(k)), "")
-        if paid_key:
-            events.append((paid_key, f"Invoice {rid} recorded as paid.", "Payment", ("inv-paid", rid)))
+        if paid_key:      # the ledger's view of a payment; the bank payment itself is the "Payment" event
+            events.append((paid_key, f"Invoice {rid} recorded as paid.", "Invoice", ("inv-paid", rid)))
     elif r.kind == "payment":
         amount, invoice = parse_amount(r.value(*ROLES["amount"])), r.value(*ROLES["invoice"])
         events.append(("", f"Bank payment {rid} of {money(amount)} to {name(_party(r))}"
@@ -319,9 +321,12 @@ async def _summarise(candidates: list[dict], agent: AgentRun) -> list[Event]:
 
 
 def _within_window(case: Case, record_events: list[Event], prose_events: list[Event]) -> tuple[list[Event], int]:
-    """Keep events within 60 days before / 30 days after the period of activity. Returns (kept, left out)."""
+    """Keep events within 60 days before / 30 days after the period of activity. Returns (kept, left out).
+    The period comes from activity (transactions, logs, communications); reference rows such as a policy's
+    effective date or a vendor's registration only fall back in when there is no activity at all."""
     everything = record_events + prose_events
-    core = [e.stamp.sort_key(case.offset) for e in record_events if e.category not in _CONTEXT_CATEGORIES]
+    core = [e.stamp.sort_key(case.offset) for e in record_events if e.category in _ACTIVITY_CATEGORIES] or \
+        [e.stamp.sort_key(case.offset) for e in record_events if e.category not in _CONTEXT_CATEGORIES]
     if not core:
         return everything, 0
     start, end = min(core) - timedelta(days=60), max(core) + timedelta(days=30)

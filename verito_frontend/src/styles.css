@@ -368,3 +368,11 @@
 .sidebar-scrollbar::-webkit-scrollbar-thumb:hover {
   background: oklch(1 0 0 / 0.15);
 }
+
+/* ── Scrollable rows without a visible scrollbar (case tabs) ───────────────── */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

@@ -1,9 +1,9 @@
 import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { ArrowRight, Mail, Lock, User as UserIcon, ScanLine, ShieldCheck } from "lucide-react";
 import { VeritoWordmark } from "@/components/VeritoWordmark";
-import { authApi, type TokenResponse } from "@/lib/api";
+import { authApi, healthApi, type TokenResponse } from "@/lib/api";
 import { isAuthenticated, setToken, setUser } from "@/lib/auth-store";
 import { signInWithGoogle } from "@/lib/firebase";
 
@@ -34,6 +34,10 @@ function AuthPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
+  // Wake the API while the user types, so sign-in does not wait for a cold start.
+  useEffect(() => {
+    void healthApi.ping();
+  }, []);
 
   const saveAndNavigate = (tokenRes: TokenResponse) => {
     setToken(tokenRes.access_token);

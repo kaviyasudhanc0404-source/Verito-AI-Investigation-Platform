@@ -26,7 +26,23 @@ from app.services.reconciliation.base import Observation, calculation, day, join
 from app.services.values import find_amounts, parse_timestamp
 
 NAME = "Procurement and payments"
-_THRESHOLD_CONTEXT = re.compile(r"threshold|exceed|above|approver|approval|sanction", re.IGNORECASE)
+_THRESHOLD_CONTEXT = re.compile(r"threshold|exceed|above|approv\w*|sanction|authori[sz]\w*|delegat\w*|"
+                                r"(?:financial|spending|purchase|order|approval)\s+(?:limit|powers?)", re.IGNORECASE)
+# Data rows repeat their column names on every line ("Gifts Above Rs.2000: No"), so only a row's values can
+# state a limit (a policy sheet: "Value: … approver is required above Rs.2,00,000"); column lists never do.
+_RECORD_LINE = re.compile(r"^\s*\[(?:Row|Record|Message|Event|Email) \d+\]\s*(?P<body>.*)$")
+_COLUMN_LINE = re.compile(r"^\s*(?:Columns:|Total (?:rows|records):)")
+
+
+def _statement_lines(text: str) -> list[str]:
+    lines = []
+    for line in text.split("\n"):
+        record = _RECORD_LINE.match(line)
+        if record:
+            lines.append(". ".join(part.partition(":")[2].strip() for part in record["body"].split(" | ")))
+        elif not _COLUMN_LINE.match(line):
+            lines.append(line)
+    return lines
 
 
 def applies(case: Case) -> bool:
@@ -38,7 +54,7 @@ def approval_threshold(case: Case) -> tuple[float, list[str]] | None:
     amounts: Counter[float] = Counter()
     sources: dict[float, set[str]] = {}
     for item in case.evidence:
-        for sentence in re.split(r"(?<=[.!?])\s+|\n", item.text):
+        for sentence in re.split(r"(?<=[.!?])\s+|\n", "\n".join(_statement_lines(item.text))):
             if _THRESHOLD_CONTEXT.search(sentence):
                 for amount in find_amounts(sentence):
                     if amount >= 1000:
@@ -204,10 +220,14 @@ def _payment_speed(case: Case) -> list[Observation]:
 
 def _payment_before_documents(case: Case) -> list[Observation]:
     observations = []
-    for event in case.records_of_kind("audit_event"):
-        action = event.role("action").upper()
+    # The first payment-related action per invoice (release, authorise … of the same payment are one event).
+    first: dict[str, Record] = {}
+    for event in sorted(case.records_of_kind("audit_event"), key=case.sort_key):
+        if re.search(r"PAY|RELEASE", event.role("action").upper()) and event.when:
+            first.setdefault(event.value("recordid"), event)
+    for event in first.values():
         invoice = case.documents.get(event.value("recordid"))
-        if not (re.search(r"PAY|RELEASE", action) and invoice and event.when):
+        if not invoice:
             continue
         released = event.when.local
         order = case.documents.get(invoice.value("po"))
@@ -220,12 +240,15 @@ def _payment_before_documents(case: Case) -> list[Observation]:
         if not problems:
             continue
         actor = case.registry.resolve(event.role("actor"))
+        bank = [r for p in case.of_kind("payment") if p.value("invoice") == invoice.doc_id for r in p.records]
+        later_steps = [r for r in audit_steps(case, invoice.doc_id) if r is not event
+                       and re.search(r"PAY|RELEASE|AUTHORI", r.role("action").upper())]
         observations.append(Observation(
             title=f"Payment for {invoice.doc_id} was released before the invoice date",
             detail=(f"The system audit log shows {person_label(actor)} releasing payment for {invoice.doc_id} on "
                     f"{day(released, True)}, but {join_words(problems)}."),
             severity="high", category="Payments",
-            records=[event, *invoice.records, *(order.records if order else [])],
+            records=[event, *later_steps, *invoice.records, *bank, *(order.records if order else [])],
             subjects=[actor.key] if actor else [], rule="procurement.payment_before_documents",
             why="A payment released before the invoice exists skips the check that the amount is owed.",
             question=f"On what basis was payment for {invoice.doc_id} released before the invoice date?",
