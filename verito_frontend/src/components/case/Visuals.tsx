@@ -9,8 +9,8 @@ import type { ReportConnection, ReportEvent, ReportPerson } from "@/lib/investig
 import { useCite } from "./Evidence";
 
 const INVOLVEMENT_COLOR: Record<string, string> = {
-  High: "var(--crimson-glow)",
-  Medium: "rgb(251 191 36)",
+  High: "var(--thread-glow)",
+  Medium: "rgb(251 146 60)",
   Low: "rgba(255,255,255,0.55)",
 };
 
@@ -230,7 +230,7 @@ export function ActivityStrip({
                 width={barW}
                 height={h}
                 rx={2}
-                fill={key ? "var(--crimson-glow)" : "rgba(255,255,255,0.18)"}
+                fill={key ? "var(--thread-glow)" : "rgba(255,255,255,0.18)"}
                 opacity={key ? 0.85 : 1}
               />
               {(i === 0 || month.endsWith("-01") || i === data.months.length - 1) && (
@@ -249,7 +249,7 @@ export function ActivityStrip({
         })}
       </svg>
       <div className="text-[10px] text-foreground/45">
-        Events per month · <span className="text-[color:var(--crimson-glow)]">red</span> = months
+        Events per month · <span className="text-[color:var(--thread-glow)]">red</span> = months
         with key events
       </div>
     </div>

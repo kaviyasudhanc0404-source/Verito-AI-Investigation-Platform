@@ -28,8 +28,8 @@ export function formatBytes(bytes?: number): string {
 const STATUS_CHIP: Record<string, string> = {
   uploaded: "border-white/10 bg-white/5 text-foreground/55",
   indexed: "border-emerald-400/30 bg-emerald-400/10 text-emerald-300",
-  indexed_with_warnings: "border-amber-400/30 bg-amber-400/10 text-amber-300",
-  empty: "border-amber-400/30 bg-amber-400/10 text-amber-300",
+  indexed_with_warnings: "border-orange-400/30 bg-orange-400/10 text-orange-300",
+  empty: "border-orange-400/30 bg-orange-400/10 text-orange-300",
   failed: "border-red-500/30 bg-red-500/10 text-red-300",
 };
 const STATUS_LABEL: Record<string, string> = {
@@ -60,9 +60,9 @@ export function useUploader(caseId: string, onDone: () => void) {
 }
 
 function meterTone(fraction: number) {
-  if (fraction >= 0.9) return "bg-[color:var(--crimson-glow)]";
-  if (fraction >= 0.7) return "bg-amber-400";
-  return "bg-gradient-to-r from-[color:var(--crimson)] to-[color:var(--gold)]";
+  if (fraction >= 0.9) return "bg-[color:var(--thread-glow)]";
+  if (fraction >= 0.7) return "bg-orange-400";
+  return "bg-gradient-to-r from-[color:var(--signal)] to-[color:var(--paper)]";
 }
 
 /** "42 MB of 100 MB" for this case and for the account (sample files are not counted). */
@@ -171,7 +171,7 @@ export function OverviewTab({
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
                 rows={4}
-                className="w-full resize-y rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-sm focus:border-[color:var(--gold)]/50 focus:outline-none"
+                className="w-full resize-y rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-sm focus:border-[color:var(--paper)]/50 focus:outline-none"
                 placeholder="What should the investigation establish?"
               />
               <div className="flex justify-end gap-2">
@@ -206,7 +206,7 @@ export function OverviewTab({
 
         {/* Evidence */}
         <section
-          className={`glass rounded-2xl p-5 transition ${drag ? "crimson-glow" : ""}`}
+          className={`glass rounded-2xl p-5 transition ${drag ? "signal-glow" : ""}`}
           onDragOver={(e) => {
             if (locked) return;
             e.preventDefault();
@@ -249,7 +249,7 @@ export function OverviewTab({
             <div className="mt-3">
               <div className="h-1.5 overflow-hidden rounded-full bg-white/5">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-[color:var(--crimson)] to-[color:var(--gold)] transition-all"
+                  className="h-full rounded-full bg-gradient-to-r from-[color:var(--signal)] to-[color:var(--paper)] transition-all"
                   style={{ width: `${Math.round(progress * 100)}%` }}
                 />
               </div>
@@ -262,7 +262,7 @@ export function OverviewTab({
           {caseRec.evidence.length === 0 ? (
             <button
               onClick={() => fileRef.current?.click()}
-              className="mt-4 flex w-full flex-col items-center gap-2 rounded-xl border border-dashed border-white/15 px-4 py-10 text-sm text-foreground/55 hover:border-[color:var(--crimson)]/40 hover:text-foreground/80"
+              className="mt-4 flex w-full flex-col items-center gap-2 rounded-xl border border-dashed border-white/15 px-4 py-10 text-sm text-foreground/55 hover:border-[color:var(--signal)]/40 hover:text-foreground/80"
             >
               <UploadCloud className="h-6 w-6" />
               Drop files here or click to add evidence
@@ -277,8 +277,8 @@ export function OverviewTab({
                 const status = item.status ?? "uploaded";
                 return (
                   <li key={item.id} className="flex items-center gap-3 py-2.5">
-                    <Icon className="h-4 w-4 shrink-0 text-[color:var(--gold)]" />
-                    <span className="w-12 shrink-0 font-mono text-[11px] tracking-widest text-[color:var(--crimson-glow)]">
+                    <Icon className="h-4 w-4 shrink-0 text-[color:var(--paper)]" />
+                    <span className="w-12 shrink-0 font-mono text-[11px] tracking-widest text-[color:var(--signal-glow)]">
                       {item.id}
                     </span>
                     <div className="min-w-0 flex-1">
@@ -297,7 +297,7 @@ export function OverviewTab({
                       </div>
                       {item.notes && item.notes.length > 0 && (
                         <div
-                          className="mt-0.5 truncate text-[11px] text-amber-300/75"
+                          className="mt-0.5 truncate text-[11px] text-orange-300/75"
                           title={item.notes.join(" ")}
                         >
                           {item.notes[0]}
@@ -361,7 +361,7 @@ export function OverviewTab({
           <button
             onClick={onOpenInvestigation}
             disabled={!caseRec.evidence.length}
-            className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[color:var(--crimson)] px-4 py-2.5 text-xs font-semibold tracking-[0.2em] text-white transition hover:bg-[color:var(--crimson-glow)] disabled:opacity-40"
+            className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[color:var(--signal)] px-4 py-2.5 text-xs font-semibold tracking-[0.2em] text-[color:var(--on-signal)] transition hover:bg-[color:var(--signal-glow)] disabled:opacity-40"
           >
             {caseRec.status === "complete" || caseRec.status === "processing"
               ? "VIEW INVESTIGATION"

@@ -86,7 +86,7 @@ export function AskTab({
   if (!ready) {
     return (
       <div className="glass rounded-2xl p-8 text-center">
-        <MessageSquareText className="mx-auto mb-3 h-6 w-6 text-[color:var(--gold)]" />
+        <MessageSquareText className="mx-auto mb-3 h-6 w-6 text-[color:var(--paper)]" />
         <div className="text-base font-semibold">Questions open once the report is ready</div>
         <p className="mt-1 text-sm text-muted-foreground">
           Verito answers only from this case's evidence, with a citation for every claim.
@@ -100,7 +100,7 @@ export function AskTab({
       {caseRec.chat.length === 0 && (
         <div className="glass rounded-2xl p-5">
           <div className="flex items-center gap-2 text-sm font-semibold">
-            <Bot className="h-4 w-4 text-[color:var(--crimson-glow)]" /> Ask about this case
+            <Bot className="h-4 w-4 text-[color:var(--signal-glow)]" /> Ask about this case
           </div>
           <p className="mt-1 text-sm text-foreground/65">
             Answers come only from the case evidence and cite the files they rely on. Click a
@@ -127,7 +127,7 @@ export function AskTab({
             <div
               className={
                 m.role === "user"
-                  ? "max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-[color:var(--crimson)] px-4 py-2.5 text-sm text-white"
+                  ? "max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-[color:var(--signal)] px-4 py-2.5 text-sm text-[color:var(--on-signal)]"
                   : "glass max-w-[92%] rounded-2xl rounded-bl-sm px-4 py-3 text-sm leading-relaxed text-foreground/90"
               }
             >
@@ -160,9 +160,9 @@ export function AskTab({
               key={s}
               onClick={() => void ask(s)}
               disabled={busy || noQuestions}
-              className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-left text-xs text-foreground/75 transition hover:border-[color:var(--crimson)]/40 hover:bg-[color:var(--crimson)]/10 hover:text-foreground disabled:opacity-50"
+              className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-left text-xs text-foreground/75 transition hover:border-[color:var(--signal)]/40 hover:bg-[color:var(--signal)]/10 hover:text-foreground disabled:opacity-50"
             >
-              <Sparkles className="h-3 w-3 shrink-0 text-[color:var(--gold)]" />
+              <Sparkles className="h-3 w-3 shrink-0 text-[color:var(--paper)]" />
               <span className="truncate">{s}</span>
             </button>
           ))}

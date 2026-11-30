@@ -1,72 +1,96 @@
 import { Link } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
-import { Fingerprint, LogIn, Workflow } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
+import { useEffect, useState } from "react";
+import { ArrowUpRight } from "lucide-react";
 import { VeritoWordmark } from "./VeritoWordmark";
+
+const LINKS = [
+  { href: "/#method", label: "Method" },
+  { href: "/#capabilities", label: "Capabilities" },
+];
 
 export function Header() {
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
+  const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
-    if (!open) return;
-    const onDoc = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    window.addEventListener("mousedown", onDoc);
-    return () => window.removeEventListener("mousedown", onDoc);
-  }, [open]);
+    const onScroll = () => setScrolled(window.scrollY > 24);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   return (
-    <header className="fixed inset-x-0 top-0 z-50">
-      <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-5">
-        <Link to="/" className="group inline-flex items-center gap-2">
-          <VeritoWordmark size="sm" animate={false} continuousScan />
+    <header className="fixed inset-x-0 top-0 z-50 px-3 pt-3 md:px-6 md:pt-4">
+      <nav
+        className={`mx-auto flex max-w-6xl items-center gap-2 rounded-full py-2 pl-4 pr-2 transition-all duration-500 ${
+          scrolled || open ? "glass" : "border border-transparent"
+        }`}
+      >
+        <Link to="/" aria-label="Verito home" className="mr-auto">
+          <VeritoWordmark />
         </Link>
 
-        <div ref={ref} className="relative">
-          <button
-            type="button"
-            aria-label="Open menu"
-            onClick={() => setOpen((v) => !v)}
-            className="glass group grid h-10 w-10 place-items-center rounded-full text-[color:var(--crimson-glow)] transition hover:text-foreground"
-          >
-            <Fingerprint className="h-4 w-4 transition-transform group-hover:scale-110" />
-          </button>
-
-          {open && (
-            <div
-              className="glass absolute right-0 mt-3 w-56 origin-top-right overflow-hidden rounded-xl p-1.5 shadow-2xl"
-              style={{ animation: "wordmark-reveal 0.2s ease-out both" }}
+        <div className="hidden items-center gap-1 md:flex">
+          {LINKS.map((l) => (
+            <a
+              key={l.href}
+              href={l.href}
+              className="rounded-full px-4 py-2 text-sm text-foreground/65 transition hover:text-foreground"
             >
-              <div className="px-3 pb-2 pt-1.5 font-mono text-[10px] tracking-[0.3em] text-foreground/40">
-                ACCESS&nbsp;POINT
-              </div>
-              <Link
-                to="/auth"
-                onClick={() => setOpen(false)}
-                className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-foreground/90 transition hover:bg-[color:var(--crimson)]/15 hover:text-foreground"
-              >
-                <LogIn className="h-4 w-4 text-[color:var(--crimson-glow)]" />
-                <div className="min-w-0 flex-1">
-                  <div className="font-medium">Connect</div>
-                  <div className="text-[11px] text-foreground/50">Login or sign up</div>
-                </div>
-              </Link>
-              <a
-                href="/#works"
-                onClick={() => setOpen(false)}
-                className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-foreground/90 transition hover:bg-[color:var(--crimson)]/15 hover:text-foreground"
-              >
-                <Workflow className="h-4 w-4 text-[color:var(--gold)]" />
-                <div className="min-w-0 flex-1">
-                  <div className="font-medium">Works</div>
-                  <div className="text-[11px] text-foreground/50">How VERITO investigates</div>
-                </div>
-              </a>
-            </div>
-          )}
+              {l.label}
+            </a>
+          ))}
+          <Link
+            to="/auth"
+            className="rounded-full px-4 py-2 text-sm text-foreground/65 transition hover:text-foreground"
+          >
+            Sign in
+          </Link>
         </div>
-      </div>
+        <Link to="/app" className="btn-primary !px-4 !py-2.5">
+          Open a case <ArrowUpRight className="h-3.5 w-3.5" />
+        </Link>
+        <button
+          type="button"
+          aria-label={open ? "Close menu" : "Open menu"}
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+          className="grid h-10 w-10 place-items-center rounded-full md:hidden"
+        >
+          <span className="relative block h-3 w-5">
+            <span
+              className={`absolute left-0 h-px w-5 bg-foreground transition-all ${open ? "top-1.5 rotate-45" : "top-0"}`}
+            />
+            <span
+              className={`absolute left-0 h-px w-5 bg-foreground transition-all ${open ? "top-1.5 -rotate-45" : "top-3"}`}
+            />
+          </span>
+        </button>
+      </nav>
+
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            className="glass mx-auto mt-2 max-w-6xl rounded-3xl p-2 md:hidden"
+          >
+            {[...LINKS, { href: "/auth", label: "Sign in" }].map((l) => (
+              <a
+                key={l.href}
+                href={l.href}
+                onClick={() => setOpen(false)}
+                className="flex items-center justify-between rounded-2xl px-4 py-3.5 text-[15px] text-foreground/85 hover:bg-white/5"
+              >
+                {l.label}
+                <ArrowUpRight className="h-4 w-4 text-foreground/40" />
+              </a>
+            ))}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </header>
   );
 }

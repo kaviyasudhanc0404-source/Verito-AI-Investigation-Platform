@@ -1,168 +1,109 @@
-import { motion } from "framer-motion";
-import { FileInput, Cpu, GitBranch, FileCheck2 } from "lucide-react";
+import { motion, useScroll, useSpring } from "framer-motion";
+import { useRef } from "react";
+import { AGENTS } from "@/lib/investigation";
+import { trackSpotlight } from "@/lib/utils";
+import { Glyph } from "./brand/Glyph";
 
-const stages = [
+const STEPS = [
   {
-    n: "01",
-    title: "SUBMIT THE CASE",
-    text: "Text, files and voice enter the investigation workspace as evidence.",
-    Icon: FileInput,
-    tilt: -2.5,
+    title: "File the evidence",
+    text: "Upload statements, spreadsheets, emails, photos and audio — or dictate the brief. Each file is fingerprinted with SHA-256 the moment it lands.",
+    tag: "Chain of custody from the first byte",
   },
   {
-    n: "02",
-    title: "AGENTS INVESTIGATE",
-    text: "Six specialised AI agents activate and analyse each piece in parallel.",
-    Icon: Cpu,
-    tilt: 1.8,
+    title: "Approve the plan",
+    text: "The Case Planner turns your question into testable hypotheses. Edit them before the agents commit — or let the run continue on its own.",
+    tag: "You stay in charge of the theory",
   },
   {
-    n: "03",
-    title: "CONNECTIONS EMERGE",
-    text: "Related clues bind together through animated evidence threads.",
-    Icon: GitBranch,
-    tilt: -1.6,
+    title: "Watch the board fill",
+    text: "Agents pin their work to a live case board: the timeline rebuilt, records cross-checked between sources, every finding re-validated and challenged.",
+    tag: "Live, not a spinner",
   },
   {
-    n: "04",
-    title: "THE CASE TAKES SHAPE",
-    text: "Findings assemble into a clear, structured investigation report.",
-    Icon: FileCheck2,
-    tilt: 2.2,
+    title: "Defend the report",
+    text: "Each finding carries its excerpts, its confidence and the innocent explanation the Challenger tried. Ask follow-ups, or share a read-only link.",
+    tag: "Findings that hold up",
   },
-] as const;
+];
 
 export function HowItWorks() {
+  const ref = useRef<HTMLOListElement>(null);
+  const { scrollYProgress } = useScroll({ target: ref, offset: ["start 75%", "end 55%"] });
+  const fill = useSpring(scrollYProgress, { stiffness: 90, damping: 24 });
+
   return (
-    <section id="works" className="relative px-6 py-32">
-      {/* Corkboard dot backdrop */}
-      <div
-        className="pointer-events-none absolute inset-0 opacity-[0.08]"
-        aria-hidden
-        style={{
-          backgroundImage: "radial-gradient(oklch(0.9 0.14 82 / 0.5) 1px, transparent 1px)",
-          backgroundSize: "28px 28px",
-        }}
-      />
-
-      <div className="relative mx-auto max-w-6xl">
-        <div className="mb-20 text-center">
-          <div className="font-mono text-[11px] tracking-[0.3em] text-[color:var(--crimson-glow)]">
-            HOW&nbsp;VERITO&nbsp;WORKS
-          </div>
-          <h2 className="mt-4 text-3xl font-semibold tracking-tight md:text-5xl">
-            The <span className="gold-text">evidence board</span>
+    <section id="method" className="relative scroll-mt-24 px-4 py-24 md:px-6 md:py-32">
+      <div className="mx-auto grid max-w-6xl gap-14 lg:grid-cols-[0.9fr_1.1fr] lg:gap-20">
+        <div className="lg:sticky lg:top-28 lg:self-start">
+          <div className="eyebrow">The method</div>
+          <h2 className="headline mt-4 text-[clamp(2.6rem,5.5vw,4.4rem)]">
+            From a pile of files to a <em className="signal-text">case you can defend.</em>
           </h2>
-          <p className="mt-3 text-sm text-muted-foreground">
-            Pinned intel. Red threads. Every step of the investigation, visible.
+          <p className="mt-5 max-w-md text-[15px] leading-relaxed text-foreground/60">
+            An orchestrator dispatches {AGENTS.length} agents, each with one job. You see every
+            decision it makes — what runs, what is skipped, and why.
           </p>
-        </div>
 
-        <div className="relative">
-          {/* Red investigation thread connecting the pins (desktop) */}
-          <svg
-            className="pointer-events-none absolute inset-x-0 top-0 hidden h-24 w-full md:block"
-            viewBox="0 0 1000 100"
-            preserveAspectRatio="none"
-            aria-hidden
-          >
-            <defs>
-              <linearGradient id="thread-grad" x1="0" x2="1">
-                <stop offset="0%" stopColor="oklch(0.66 0.24 22)" stopOpacity="0" />
-                <stop offset="10%" stopColor="oklch(0.66 0.24 22)" stopOpacity="0.95" />
-                <stop offset="90%" stopColor="oklch(0.66 0.24 22)" stopOpacity="0.95" />
-                <stop offset="100%" stopColor="oklch(0.66 0.24 22)" stopOpacity="0" />
-              </linearGradient>
-            </defs>
-            <motion.path
-              d="M 125,42 Q 260,72 375,38 T 625,42 T 875,44"
-              fill="none"
-              stroke="url(#thread-grad)"
-              strokeWidth="2"
-              strokeLinecap="round"
-              initial={{ pathLength: 0 }}
-              whileInView={{ pathLength: 1 }}
-              viewport={{ once: true, margin: "-80px" }}
-              transition={{ duration: 2.4, ease: "easeInOut" }}
-              style={{ filter: "drop-shadow(0 0 6px oklch(0.66 0.24 22 / 0.7))" }}
-            />
-          </svg>
-
-          <div className="grid gap-10 md:grid-cols-4 md:gap-6">
-            {stages.map((s, i) => (
-              <motion.div
-                key={s.n}
-                initial={{ opacity: 0, y: 30 }}
+          <ul className="mt-9 grid max-w-md grid-cols-5 gap-2" aria-label="The agents">
+            {AGENTS.map((a, i) => (
+              <motion.li
+                key={a.id}
+                initial={{ opacity: 0, y: 10 }}
                 whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, margin: "-60px" }}
-                transition={{ delay: i * 0.15, duration: 0.6 }}
-                className="relative pt-10"
+                viewport={{ once: true }}
+                transition={{ delay: i * 0.05 }}
+                title={`${a.name} — ${a.role}`}
+                className="group flex flex-col items-center gap-1.5 rounded-xl border border-white/[0.06] bg-white/[0.02] px-1 py-3 transition hover:border-[color:var(--signal)]/40"
               >
-                {/* Thread anchor / pushpin */}
-                <div
-                  className="pin-thumbtack absolute left-1/2 top-4 z-20 -translate-x-1/2"
-                  aria-hidden
+                <Glyph
+                  name={a.id}
+                  className="h-6 w-6 text-foreground/70 transition group-hover:text-[color:var(--signal)]"
                 />
-                {/* Short string from pin down to card */}
-                <div
-                  className="absolute left-1/2 top-6 z-10 h-6 w-px -translate-x-1/2"
-                  style={{
-                    background:
-                      "linear-gradient(180deg, oklch(0.66 0.24 22 / 0.9), oklch(0.66 0.24 22 / 0.3))",
-                  }}
-                  aria-hidden
-                />
-
-                {/* Dark evidence card */}
-                <div
-                  className="glass evidence-card relative overflow-hidden rounded-2xl p-6"
-                  style={{ transform: `rotate(${s.tilt}deg)` }}
-                >
-                  {/* Corner clip marker */}
-                  <div
-                    className="absolute -right-6 -top-6 h-16 w-16 rotate-45"
-                    style={{
-                      background:
-                        "linear-gradient(180deg, oklch(0.66 0.24 22 / 0.35), transparent)",
-                    }}
-                    aria-hidden
-                  />
-
-                  {/* Header: evidence code + icon */}
-                  <div className="flex items-center justify-between">
-                    <div className="font-mono text-[10px] tracking-[0.3em] text-[color:var(--crimson-glow)]">
-                      EVIDENCE&nbsp;·&nbsp;{s.n}
-                    </div>
-                    <div className="grid h-9 w-9 place-items-center rounded-lg border border-white/10 bg-[color:var(--crimson)]/10 text-[color:var(--crimson-glow)]">
-                      <s.Icon className="h-4 w-4" />
-                    </div>
-                  </div>
-
-                  {/* Stage number watermark */}
-                  <div
-                    className="pointer-events-none absolute -bottom-4 right-3 font-brand text-[80px] font-black leading-none opacity-[0.06]"
-                    aria-hidden
-                  >
-                    {s.n}
-                  </div>
-
-                  <div className="mt-6 font-brand text-[15px] font-bold uppercase tracking-wider text-foreground">
-                    {s.title}
-                  </div>
-                  <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{s.text}</p>
-
-                  {/* Bottom accent line */}
-                  <div className="mt-5 flex items-center gap-2">
-                    <span className="h-px flex-1 bg-gradient-to-r from-[color:var(--crimson)]/70 to-transparent" />
-                    <span className="font-mono text-[9px] tracking-[0.3em] text-foreground/40">
-                      STEP&nbsp;{s.n}
-                    </span>
-                  </div>
-                </div>
-              </motion.div>
+                <span className="font-mono text-[8.5px] tracking-[0.14em] text-foreground/45 uppercase">
+                  {a.short}
+                </span>
+              </motion.li>
             ))}
-          </div>
+          </ul>
         </div>
+
+        <ol ref={ref} className="relative space-y-6 pl-10 md:pl-14">
+          {/* the thread: faint track + red fill that follows the scroll */}
+          <span className="absolute bottom-6 left-[11px] top-6 w-px bg-white/10 md:left-[19px]" />
+          <motion.span
+            style={{ scaleY: fill }}
+            className="absolute bottom-6 left-[11px] top-6 w-[2px] origin-top bg-[color:var(--thread-glow)] shadow-[0_0_12px_var(--thread)] md:left-[19px]"
+          />
+          {STEPS.map((s, i) => (
+            <motion.li
+              key={s.title}
+              initial={{ opacity: 0, y: 30 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, margin: "-80px" }}
+              transition={{ duration: 0.7, ease: [0.2, 0.7, 0.2, 1] }}
+              className="relative"
+            >
+              <span className="pin absolute -left-[35px] top-8 md:-left-[44px]" />
+              <article
+                onPointerMove={trackSpotlight}
+                className="glass spotlight rounded-3xl p-6 md:p-8"
+              >
+                <div className="flex items-baseline gap-4">
+                  <span className="headline text-5xl italic text-[color:var(--signal)] md:text-6xl">
+                    {String(i + 1).padStart(2, "0")}
+                  </span>
+                  <h3 className="text-xl font-medium tracking-tight md:text-2xl">{s.title}</h3>
+                </div>
+                <p className="mt-4 text-[15px] leading-relaxed text-foreground/60">{s.text}</p>
+                <div className="mt-5 inline-flex items-center gap-2 rounded-full border border-white/10 px-3 py-1 font-mono text-[10px] uppercase tracking-[0.2em] text-foreground/50">
+                  <span className="h-1 w-1 rounded-full bg-[color:var(--thread-glow)]" />
+                  {s.tag}
+                </div>
+              </article>
+            </motion.li>
+          ))}
+        </ol>
       </div>
     </section>
   );

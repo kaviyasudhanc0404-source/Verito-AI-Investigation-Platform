@@ -1,7 +1,8 @@
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Menu, Fingerprint, X, Shield, Clock, Activity, Database, Loader2 } from "lucide-react";
+import { X } from "lucide-react";
+import { Glyph } from "@/components/brand/Glyph";
 import { HistorySidebar } from "@/components/HistorySidebar";
 import { NewCase } from "@/components/case/NewCase";
 import { CaseWorkspace, TABS, defaultTab, type Tab } from "@/components/case/CaseWorkspace";
@@ -266,10 +267,8 @@ function Workspace() {
 
   if (!hydrated) {
     return (
-      <div className="grid h-[100svh] place-items-center text-sm text-foreground/50">
-        <span className="inline-flex items-center gap-2">
-          <Loader2 className="h-4 w-4 animate-spin" /> Opening your workspace…
-        </span>
+      <div className="grid h-[100svh] place-items-center">
+        <Searching label="Opening your workspace" />
         <Toaster />
       </div>
     );
@@ -328,28 +327,40 @@ function Workspace() {
       <main className="relative flex min-w-0 flex-1 flex-col">
         <div className="grid-bg pointer-events-none absolute inset-0" aria-hidden />
 
-        <header className="relative flex items-center justify-between border-b border-white/5 px-4 py-3">
+        <header className="relative flex items-center justify-between gap-2 border-b border-white/[0.06] bg-[color:var(--background)]/60 px-3 py-2.5 backdrop-blur-md md:px-5">
           <button
             onClick={() => setMobileHist(true)}
-            className="grid h-9 w-9 place-items-center rounded-md text-foreground/70 hover:bg-white/5 md:hidden"
-            aria-label="Open history"
+            className="grid h-9 w-9 place-items-center rounded-full text-foreground/70 hover:bg-white/5 md:hidden"
+            aria-label="Open case files"
           >
-            <Menu className="h-4 w-4" />
+            <Glyph name="dossier" className="h-[18px] w-[18px]" />
           </button>
-          <div className="min-w-0 flex-1 truncate px-2 text-sm text-foreground/60">
-            {active ? "Cases / " + (active.title || "Untitled case") : "New case"}
-          </div>
+          <nav
+            aria-label="Breadcrumb"
+            className="flex min-w-0 flex-1 items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.2em] text-foreground/40"
+          >
+            <button onClick={handleNew} className="shrink-0 uppercase hover:text-foreground">
+              Case files
+            </button>
+            <span aria-hidden>/</span>
+            <span className="truncate text-foreground/75">
+              {active ? active.title || "Untitled case" : "New case"}
+            </span>
+          </nav>
           <button
             type="button"
             aria-label="Security and session"
             onClick={() => setSecurityOpen((v) => !v)}
-            className={`glass group mr-2 grid h-8 w-8 place-items-center rounded-full transition ${
+            className={`group grid h-9 w-9 place-items-center rounded-full border transition ${
               securityOpen
-                ? "bg-[color:var(--crimson)]/20 text-foreground"
-                : "text-[color:var(--crimson-glow)] hover:text-foreground"
+                ? "border-[color:var(--signal)]/50 bg-[color:var(--signal)]/10 text-[color:var(--signal)]"
+                : "border-white/10 text-foreground/60 hover:text-[color:var(--signal)]"
             }`}
           >
-            <Fingerprint className="h-4 w-4 transition-transform group-hover:scale-110" />
+            <Glyph
+              name="fingerprint"
+              className="h-[18px] w-[18px] transition-transform group-hover:scale-110"
+            />
           </button>
         </header>
 
@@ -373,10 +384,8 @@ function Workspace() {
               }}
             />
           ) : !active?.loaded ? (
-            <div className="grid h-full place-items-center text-sm text-foreground/50">
-              <span className="inline-flex items-center gap-2">
-                <Loader2 className="h-4 w-4 animate-spin" /> Loading the case…
-              </span>
+            <div className="grid h-full place-items-center">
+              <Searching label="Pulling the case file" />
             </div>
           ) : (
             <CaseWorkspace
@@ -479,11 +488,11 @@ function SecurityPanel({
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: -6, scale: 0.97 }}
       transition={{ type: "spring", damping: 28, stiffness: 300 }}
-      className="absolute right-3 top-[52px] z-50 w-72 overflow-hidden rounded-xl border border-white/10 bg-[#0f0f12] shadow-2xl"
+      className="absolute right-3 top-[52px] z-50 w-72 overflow-hidden rounded-xl border border-white/10 bg-[color:var(--popover)] shadow-2xl"
     >
       <div className="flex items-center justify-between border-b border-white/5 px-3 py-2">
         <div className="flex items-center gap-1.5">
-          <Shield className="h-3.5 w-3.5 text-[color:var(--crimson-glow)]" />
+          <Glyph name="fingerprint" className="h-3.5 w-3.5 text-[color:var(--signal)]" />
           <div className="text-xs font-semibold leading-tight text-foreground">
             Security &amp; Session
           </div>
@@ -498,7 +507,7 @@ function SecurityPanel({
       </div>
 
       <div className="flex items-center gap-2.5 border-b border-white/5 px-3 py-2.5">
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[color:var(--crimson)] to-[color:var(--crimson-glow)] text-xs font-bold text-white">
+        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[color:var(--signal)] to-[color:var(--signal-glow)] text-xs font-bold text-[color:var(--on-signal)]">
           {initials}
         </div>
         <div className="min-w-0 flex-1">
@@ -512,10 +521,9 @@ function SecurityPanel({
       </div>
 
       <div className="grid grid-cols-3 divide-x divide-white/5 border-b border-white/5">
-        <StatCell icon={<Clock className="h-3 w-3" />} label="Session" value={sessionLabel} />
-        <StatCell icon={<Database className="h-3 w-3" />} label="Cases" value={String(caseCount)} />
+        <StatCell label="Session" value={sessionLabel} />
+        <StatCell label="Cases" value={String(caseCount)} />
         <StatCell
-          icon={<Activity className="h-3 w-3" />}
           label="Server"
           value={health === undefined ? "…" : health ? "Online" : "Waking"}
           green={Boolean(health)}
@@ -528,7 +536,7 @@ function SecurityPanel({
             <span className="text-[11px] text-foreground/45">{row.label}</span>
             <span className="flex items-center gap-1">
               <span
-                className={`h-1.5 w-1.5 rounded-full ${row.ok ? "bg-emerald-400" : "bg-amber-400"}`}
+                className={`h-1.5 w-1.5 rounded-full ${row.ok ? "bg-[color:var(--uv)]" : "bg-orange-400"}`}
               />
               <span className="font-mono text-[10px] text-foreground/65">{row.value}</span>
             </span>
@@ -544,28 +552,29 @@ function SecurityPanel({
   );
 }
 
-function StatCell({
-  icon,
-  label,
-  value,
-  green,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: string;
-  green?: boolean;
-}) {
+function StatCell({ label, value, green }: { label: string; value: string; green?: boolean }) {
   return (
-    <div className="flex flex-col items-center gap-0.5 px-2 py-2">
-      <span className={green ? "text-emerald-400" : "text-[color:var(--crimson-glow)]"}>
-        {icon}
-      </span>
-      <span className={`text-xs font-bold ${green ? "text-emerald-400" : "text-foreground"}`}>
+    <div className="flex flex-col items-center gap-0.5 px-2 py-2.5">
+      <span className={`headline text-xl ${green ? "text-[color:var(--uv)]" : "text-foreground"}`}>
         {value}
       </span>
-      <span className="font-mono text-[8px] tracking-widest text-foreground/30">
+      <span className="font-mono text-[8.5px] tracking-[0.2em] text-foreground/35">
         {label.toUpperCase()}
       </span>
+    </div>
+  );
+}
+
+/** Loader: a lens sweeping the desk. */
+function Searching({ label }: { label: string }) {
+  return (
+    <div className="flex flex-col items-center gap-4 text-foreground/55" role="status">
+      <div className="relative h-16 w-16">
+        <span className="absolute inset-0 rounded-full border border-white/10" />
+        <span className="absolute inset-0 animate-spin rounded-full border-t border-[color:var(--signal)] [animation-duration:1.6s]" />
+        <Glyph name="lens" className="absolute inset-0 m-auto h-7 w-7 text-[color:var(--signal)]" />
+      </div>
+      <span className="font-mono text-[10.5px] uppercase tracking-[0.24em]">{label}…</span>
     </div>
   );
 }

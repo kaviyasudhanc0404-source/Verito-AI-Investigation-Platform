@@ -1,90 +1,88 @@
 import { Link } from "@tanstack/react-router";
 import { motion } from "framer-motion";
-import { ArrowRight, ScanLine } from "lucide-react";
-import { VeritoWordmark } from "./VeritoWordmark";
-import { FloatingEvidence } from "./FloatingEvidence";
+import { ArrowRight } from "lucide-react";
+import { AGENTS } from "@/lib/investigation";
+import { HeroBoard } from "./HeroBoard";
+
+const FACTS = [
+  { value: String(AGENTS.length), label: "specialised agents" },
+  { value: "SHA-256", label: "chain of custody" },
+  { value: "Cited", label: "every finding" },
+];
+
+const rise = (delay: number) => ({
+  initial: { opacity: 0, y: 18 },
+  animate: { opacity: 1, y: 0 },
+  transition: { delay, duration: 0.8, ease: [0.2, 0.7, 0.2, 1] as const },
+});
 
 export function Hero() {
   return (
-    <section className="relative flex min-h-[100svh] items-center justify-center overflow-hidden px-6 pt-24">
-      {/* Ambient layers */}
-      <div className="absolute inset-0 grid-bg" aria-hidden />
-      <div
-        className="absolute inset-0 opacity-70"
-        aria-hidden
-        style={{
-          background:
-            "radial-gradient(60% 40% at 50% 55%, oklch(0.28 0.14 22 / 0.35), transparent 70%)",
-        }}
-      />
-      {/* Volumetric light beam */}
-      <div
-        className="pointer-events-none absolute -top-40 left-1/2 h-[80vh] w-[70vw] -translate-x-1/2 opacity-40 blur-2xl"
-        aria-hidden
-        style={{
-          background:
-            "conic-gradient(from 210deg at 50% 0%, transparent 0deg, oklch(0.66 0.24 22 / 0.4) 20deg, transparent 40deg)",
-        }}
-      />
-      <FloatingEvidence />
-
-      <div className="relative z-10 mx-auto flex max-w-6xl flex-col items-center text-center">
-        <motion.div
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
-          className="glass mb-8 inline-flex items-center gap-2 rounded-full px-3 py-1.5 font-mono text-[11px] tracking-[0.25em] text-foreground/70"
-        >
-          <ScanLine className="h-3.5 w-3.5 text-[color:var(--crimson-glow)]" />
-          AI&nbsp;INVESTIGATION&nbsp;·&nbsp;LIVE
-        </motion.div>
-
-        <VeritoWordmark size="xl" />
-
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 1.1, duration: 0.7 }}
-          className="mt-10 space-y-1 font-display text-2xl font-medium tracking-tight md:text-3xl"
-        >
-          <div>Connect clues.</div>
-          <div>Reconstruct events.</div>
-          <div className="gold-text">Reveal the truth.</div>
-        </motion.div>
-
-        <motion.p
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 1.4 }}
-          className="mt-6 max-w-xl text-sm text-muted-foreground md:text-base"
-        >
-          Transform scattered evidence into a connected investigation.
-        </motion.p>
-
-        <motion.div
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 1.6 }}
-          className="mt-10"
-        >
-          <Link
-            to="/app"
-            className="group relative inline-flex items-center gap-3 rounded-full bg-[color:var(--crimson)] px-7 py-4 text-sm font-semibold tracking-[0.2em] text-white transition hover:bg-[color:var(--crimson-glow)] crimson-glow"
+    <section className="relative overflow-hidden px-4 pb-20 pt-28 md:px-6 md:pt-36 lg:pb-28">
+      <div className="grid-bg pointer-events-none absolute inset-0" aria-hidden />
+      <div className="relative mx-auto grid max-w-6xl items-center gap-14 lg:grid-cols-[1.02fr_1fr] lg:gap-10">
+        <div>
+          <motion.div
+            {...rise(0.05)}
+            className="inline-flex items-center gap-2.5 rounded-full border border-white/10 bg-white/[0.03] py-1.5 pl-2 pr-4 font-mono text-[10.5px] tracking-[0.22em] text-foreground/65"
           >
-            <span className="absolute inset-0 overflow-hidden rounded-full">
-              <span className="absolute inset-y-0 w-1/3 animate-laser bg-gradient-to-r from-transparent via-white/40 to-transparent" />
+            <span className="relative flex h-2 w-2">
+              <span className="absolute inset-0 animate-ping rounded-full bg-[color:var(--thread-glow)] opacity-70" />
+              <span className="relative h-2 w-2 rounded-full bg-[color:var(--thread-glow)]" />
             </span>
-            <span className="relative">START INVESTIGATION</span>
-            <ArrowRight className="relative h-4 w-4 transition group-hover:translate-x-0.5" />
-          </Link>
-          <div className="mt-4 font-mono text-[10px] tracking-[0.3em] text-foreground/40">
-            NO&nbsp;SIGN-UP&nbsp;·&nbsp;INSTANT&nbsp;WORKSPACE
-          </div>
+            CASE FILE Nº 0001<span className="hidden sm:inline">&nbsp;· AI INVESTIGATION DESK</span>
+          </motion.div>
+
+          <motion.h1
+            {...rise(0.15)}
+            className="headline mt-7 text-[clamp(3.4rem,9vw,7.2rem)] text-foreground"
+          >
+            Every clue,
+            <br />
+            <em className="signal-text pr-2">connected.</em>
+          </motion.h1>
+
+          <motion.p
+            {...rise(0.3)}
+            className="mt-7 max-w-[34rem] text-[15.5px] leading-relaxed text-foreground/65 md:text-[17px]"
+          >
+            Drop in the statements, ledgers, emails and recordings. {AGENTS.length} specialised AI
+            agents read every file, rebuild the timeline, test each hypothesis — and hand you a
+            report where every finding points back to its evidence.
+          </motion.p>
+
+          <motion.div {...rise(0.45)} className="mt-9 flex flex-wrap items-center gap-3">
+            <Link to="/app" className="btn-primary group">
+              Open a case
+              <ArrowRight className="h-4 w-4 transition group-hover:translate-x-0.5" />
+            </Link>
+            <a href="#method" className="btn-ghost">
+              See the method
+            </a>
+          </motion.div>
+
+          <motion.dl
+            {...rise(0.6)}
+            className="mt-12 grid max-w-md grid-cols-3 divide-x divide-white/10 border-t border-white/10 pt-6"
+          >
+            {FACTS.map((f) => (
+              <div key={f.label} className="px-4 first:pl-0">
+                <dt className="sr-only">{f.label}</dt>
+                <dd className="headline text-[28px] text-foreground md:text-[32px]">{f.value}</dd>
+                <dd className="mt-1 text-[11.5px] leading-tight text-foreground/50">{f.label}</dd>
+              </div>
+            ))}
+          </motion.dl>
+        </div>
+
+        <motion.div
+          initial={{ opacity: 0, rotate: 1.5, y: 30 }}
+          animate={{ opacity: 1, rotate: 0, y: 0 }}
+          transition={{ delay: 0.2, duration: 1, ease: [0.2, 0.7, 0.2, 1] }}
+        >
+          <HeroBoard />
         </motion.div>
       </div>
-
-      {/* Bottom fade */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-b from-transparent to-background" />
     </section>
   );
 }

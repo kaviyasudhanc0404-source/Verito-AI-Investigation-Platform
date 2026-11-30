@@ -119,7 +119,7 @@ export function SharePanel({ investigationId }: { investigationId: string }) {
               <button
                 onClick={create}
                 disabled={busy !== null}
-                className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-[color:var(--crimson)] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[color:var(--crimson-glow)] disabled:opacity-50"
+                className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-[color:var(--signal)] px-3 py-1.5 text-xs font-semibold text-[color:var(--on-signal)] hover:bg-[color:var(--signal-glow)] disabled:opacity-50"
               >
                 {busy === "create" ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />

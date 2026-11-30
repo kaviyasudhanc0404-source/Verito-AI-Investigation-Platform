@@ -98,7 +98,7 @@ export function RefChip({
       type="button"
       onClick={() => open(id, quote)}
       title={name ? `${id} · ${name} — open the evidence` : `Open ${id}`}
-      className="inline-flex max-w-full items-center gap-1 rounded-md border border-[color:var(--crimson)]/30 bg-[color:var(--crimson)]/10 px-1.5 py-0.5 font-mono text-[10px] tracking-widest text-[color:var(--crimson-glow)] transition hover:border-[color:var(--crimson)]/60 hover:bg-[color:var(--crimson)]/20"
+      className="inline-flex max-w-full items-center gap-1 rounded-md border border-[color:var(--signal)]/30 bg-[color:var(--signal)]/10 px-1.5 py-0.5 font-mono text-[10px] tracking-widest text-[color:var(--signal-glow)] transition hover:border-[color:var(--signal)]/60 hover:bg-[color:var(--signal)]/20"
     >
       {id}
       {withName && name && (
@@ -211,12 +211,12 @@ function EvidenceDrawer({
         animate={{ x: 0 }}
         exit={{ x: "100%" }}
         transition={{ type: "spring", damping: 30, stiffness: 260 }}
-        className="fixed inset-y-0 right-0 z-[61] flex w-full max-w-2xl flex-col border-l border-white/10 bg-[#0d0d11] shadow-2xl"
+        className="fixed inset-y-0 right-0 z-[61] flex w-full max-w-2xl flex-col border-l border-white/10 bg-[color:var(--popover)] shadow-2xl"
       >
         <header className="flex items-start gap-3 border-b border-white/10 px-5 py-4">
-          <FileSearch className="mt-0.5 h-5 w-5 shrink-0 text-[color:var(--crimson-glow)]" />
+          <FileSearch className="mt-0.5 h-5 w-5 shrink-0 text-[color:var(--signal-glow)]" />
           <div className="min-w-0 flex-1">
-            <div className="font-mono text-[10px] tracking-[0.3em] text-[color:var(--gold)]">
+            <div className="font-mono text-[10px] tracking-[0.3em] text-[color:var(--paper)]">
               EVIDENCE · {target.ref}
             </div>
             <div className="mt-0.5 truncate text-sm font-semibold">{doc?.name ?? "Loading…"}</div>
@@ -256,11 +256,11 @@ function EvidenceDrawer({
           </button>
         </header>
         {target.quote && (
-          <div className="border-b border-white/5 bg-[color:var(--gold)]/5 px-5 py-2.5 text-xs text-foreground/75">
-            <span className="font-semibold text-[color:var(--gold)]">Cited passage: </span>“
+          <div className="border-b border-white/5 bg-[color:var(--paper)]/5 px-5 py-2.5 text-xs text-foreground/75">
+            <span className="font-semibold text-[color:var(--paper)]">Cited passage: </span>“
             {target.quote}”
             {doc && !span && (
-              <span className="ml-1 text-amber-300/80">
+              <span className="ml-1 text-orange-300/80">
                 (not located exactly — showing the file)
               </span>
             )}
@@ -284,7 +284,7 @@ function EvidenceDrawer({
                   {doc.text.slice(0, span[0])}
                   <mark
                     ref={markRef}
-                    className="rounded bg-[color:var(--gold)]/30 px-0.5 text-foreground"
+                    className="rounded bg-[color:var(--paper)]/30 px-0.5 text-foreground"
                   >
                     {doc.text.slice(span[0], span[1])}
                   </mark>

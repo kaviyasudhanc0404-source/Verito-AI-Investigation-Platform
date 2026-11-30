@@ -65,7 +65,7 @@ function SharedReportPage() {
       <main className="relative mx-auto max-w-5xl px-4 py-6 md:px-8">
         {error ? (
           <div className="glass mx-auto mt-16 max-w-md rounded-2xl p-8 text-center">
-            <Link2Off className="mx-auto mb-3 h-6 w-6 text-[color:var(--gold)]" />
+            <Link2Off className="mx-auto mb-3 h-6 w-6 text-[color:var(--paper)]" />
             <div className="text-base font-semibold">This link no longer works</div>
             <p className="mt-1 text-sm text-muted-foreground">
               {error} Ask the person who shared it for a new link.

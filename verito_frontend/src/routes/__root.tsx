@@ -12,23 +12,55 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { reportApplicationError } from "../lib/error-reporting";
 
-function NotFoundComponent() {
+/** A case-file sheet with a rubber stamp, shared by the 404 and error screens. */
+function CaseNotice({
+  stamp,
+  title,
+  text,
+  children,
+}: {
+  stamp: string;
+  title: ReactNode;
+  text: string;
+  children: ReactNode;
+}) {
   return (
-    <div className="flex min-h-screen items-center justify-center px-4">
-      <div className="glass max-w-md rounded-2xl p-10 text-center">
-        <div className="font-mono text-xs tracking-[0.4em] text-[color:var(--crimson-glow)]">
-          CASE&nbsp;NOT&nbsp;FOUND
-        </div>
-        <h1 className="mt-4 text-7xl font-bold tracking-tight">404</h1>
-        <p className="mt-3 text-sm text-muted-foreground">No evidence exists at this location.</p>
-        <Link
-          to="/"
-          className="mt-6 inline-flex items-center justify-center rounded-md bg-primary px-5 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+    <div className="flex min-h-[100svh] items-center justify-center px-4">
+      <div className="paper relative w-full max-w-md rotate-[-1deg] rounded-[4px] p-8 md:p-10">
+        <span className="pin absolute -top-[7px] left-1/2 -translate-x-1/2" />
+        <span
+          className="stamp absolute right-6 top-6 text-[11px] text-[oklch(0.48_0.19_27)]"
+          style={{ ["--rot" as string]: "9deg" }}
         >
-          Return to VERITO
-        </Link>
+          {stamp}
+        </span>
+        <div className="font-mono text-[10px] tracking-[0.26em] opacity-55">
+          VERITO · CASE NOTICE
+        </div>
+        <h1 className="headline mt-6 text-5xl">{title}</h1>
+        <p className="mt-3 text-sm opacity-70">{text}</p>
+        <div className="mt-8 flex flex-wrap gap-2">{children}</div>
       </div>
     </div>
+  );
+}
+
+const darkButton =
+  "inline-flex items-center rounded-full bg-[oklch(0.17_0.014_258)] px-5 py-2.5 text-sm font-medium text-[color:var(--foreground)] transition hover:-translate-y-0.5";
+const outlineButton =
+  "inline-flex items-center rounded-full border border-current/25 px-5 py-2.5 text-sm font-medium transition hover:bg-black/5";
+
+function NotFoundComponent() {
+  return (
+    <CaseNotice
+      stamp="No record"
+      title="Nothing on file."
+      text="No evidence exists at this location."
+    >
+      <Link to="/" className={darkButton}>
+        Return to Verito
+      </Link>
+    </CaseNotice>
   );
 }
 
@@ -40,36 +72,24 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
   }, [error]);
 
   return (
-    <div className="flex min-h-screen items-center justify-center px-4">
-      <div className="glass max-w-md rounded-2xl p-10 text-center">
-        <div className="font-mono text-xs tracking-[0.4em] text-[color:var(--crimson-glow)]">
-          INVESTIGATION&nbsp;INTERRUPTED
-        </div>
-        <h1 className="mt-4 text-xl font-semibold tracking-tight">
-          The investigation could not resume
-        </h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          A signal was lost mid-analysis. Try re-running the process.
-        </p>
-        <div className="mt-6 flex flex-wrap justify-center gap-2">
-          <button
-            onClick={() => {
-              router.invalidate();
-              reset();
-            }}
-            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-          >
-            Try again
-          </button>
-          <a
-            href="/"
-            className="inline-flex items-center justify-center rounded-md border border-input bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
-          >
-            Go home
-          </a>
-        </div>
-      </div>
-    </div>
+    <CaseNotice
+      stamp="Interrupted"
+      title="The trail went cold."
+      text="Something failed while loading this page. Try again — your cases are safe."
+    >
+      <button
+        onClick={() => {
+          router.invalidate();
+          reset();
+        }}
+        className={darkButton}
+      >
+        Try again
+      </button>
+      <a href="/" className={outlineButton}>
+        Go home
+      </a>
+    </CaseNotice>
   );
 }
 
@@ -77,6 +97,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   head: () => ({
     meta: [
       { charSet: "utf-8" },
+      { name: "theme-color", content: "#0c0e14" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "VERITO — AI Investigation Platform" },
       {
@@ -101,10 +122,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     ],
     links: [
       { rel: "stylesheet", href: appCss },
-      { rel: "icon", href: "/detect.ico", type: "image/x-icon" },
+      { rel: "preconnect", href: "https://fonts.googleapis.com" },
+      { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
+      { rel: "icon", href: "/verito.svg", type: "image/svg+xml" },
+      { rel: "alternate icon", href: "/detect.ico", type: "image/x-icon" },
       {
         rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Big+Shoulders+Display:wght@700;800;900&family=Bebas+Neue&display=swap",
+        href: "https://fonts.googleapis.com/css2?family=Geist:wght@300..700&family=Geist+Mono:wght@400..600&family=Instrument+Serif:ital@0;1&family=Caveat:wght@500;600&display=swap",
       },
     ],
   }),

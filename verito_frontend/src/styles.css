@@ -5,8 +5,9 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * VERITO — Futuristic AI Investigation
- * Dark graphite base • Crimson investigation accents • Warm metallic gold
+ * VERITO — "Noir Casefile"
+ * Ink-blue night • brass desk-lamp light (primary) • red evidence thread
+ * cream case paper • forensic cyan for cleared work
  */
 
 @theme inline {
@@ -37,55 +38,59 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
-  --color-crimson: var(--crimson);
-  --color-crimson-glow: var(--crimson-glow);
-  --color-gold: var(--gold);
-  --color-graphite: var(--graphite);
-  --color-surface: var(--surface);
-  --color-surface-2: var(--surface-2);
+  --color-signal: var(--signal);
+  --color-thread: var(--thread);
+  --color-paper: var(--paper);
+  --color-uv: var(--uv);
+  --color-ink: var(--background);
 
-  --font-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
-  --font-brand: "Bebas Neue", "Big Shoulders Display", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-display: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Instrument Serif", ui-serif, Georgia, serif;
+  --font-mono: "Geist Mono", ui-monospace, monospace;
+  --font-hand: "Caveat", "Segoe Print", cursive;
 }
 
 :root {
   --radius: 0.75rem;
 
-  /* Base — deep graphite / near-black */
-  --background: oklch(0.14 0.01 260);
-  --foreground: oklch(0.96 0.005 260);
+  /* Ink — blue-black night */
+  --background: oklch(0.145 0.014 258);
+  --foreground: oklch(0.95 0.008 85);
+  --card: oklch(0.18 0.014 258);
+  --card-foreground: var(--foreground);
+  --popover: oklch(0.17 0.014 258);
+  --popover-foreground: var(--foreground);
 
-  --graphite: oklch(0.18 0.012 260);
-  --surface: oklch(0.2 0.014 260 / 0.55);
-  --surface-2: oklch(0.24 0.014 260 / 0.65);
+  /* Brass lamp light — the primary accent */
+  --signal: oklch(0.8 0.13 76);
+  --signal-glow: oklch(0.86 0.12 82);
+  --on-signal: oklch(0.2 0.03 60);
+  --primary: var(--signal);
+  --primary-foreground: var(--on-signal);
 
-  --card: oklch(0.18 0.012 260);
-  --card-foreground: oklch(0.96 0.005 260);
-  --popover: oklch(0.16 0.012 260);
-  --popover-foreground: oklch(0.96 0.005 260);
+  /* Red evidence thread — connections, high severity */
+  --thread: oklch(0.6 0.2 27);
+  --thread-glow: oklch(0.7 0.19 27);
 
-  /* Crimson investigation accent */
-  --crimson: oklch(0.58 0.22 22);
-  --crimson-glow: oklch(0.66 0.24 22);
-  --primary: oklch(0.58 0.22 22);
-  --primary-foreground: oklch(0.98 0.005 260);
+  /* Case paper, forensic cyan */
+  --paper: oklch(0.9 0.07 90);
+  --paper-ink: oklch(0.24 0.02 60);
+  --uv: oklch(0.8 0.1 205);
 
-  /* Warm metallic gold */
-  --gold: oklch(0.82 0.14 82);
+  --secondary: oklch(0.23 0.014 258);
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(0.21 0.014 258);
+  --muted-foreground: oklch(0.7 0.018 258);
+  --accent: oklch(0.26 0.016 258);
+  --accent-foreground: var(--foreground);
+  --destructive: var(--thread);
+  --destructive-foreground: oklch(0.98 0 0);
 
-  --secondary: oklch(0.24 0.014 260);
-  --secondary-foreground: oklch(0.96 0.005 260);
-  --muted: oklch(0.22 0.012 260);
-  --muted-foreground: oklch(0.68 0.02 260);
-  --accent: oklch(0.28 0.02 260);
-  --accent-foreground: oklch(0.98 0.005 260);
-  --destructive: oklch(0.6 0.24 22);
-  --destructive-foreground: oklch(0.98 0.005 260);
-
-  --border: oklch(1 0 0 / 0.08);
+  --border: oklch(1 0 0 / 0.07);
   --input: oklch(1 0 0 / 0.12);
-  --ring: oklch(0.66 0.24 22 / 0.6);
+  --ring: oklch(0.8 0.13 76 / 0.55);
+
+  --grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.9 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
 }
 
 .dark {
@@ -96,126 +101,303 @@
   * {
     border-color: var(--color-border);
   }
-  html,
+  html {
+    background: var(--background);
+  }
   body {
+    min-height: 100svh;
     background:
-      radial-gradient(1200px 800px at 15% -10%, oklch(0.24 0.05 22 / 0.35), transparent 60%),
-      radial-gradient(1000px 700px at 100% 10%, oklch(0.22 0.03 82 / 0.18), transparent 60%),
-      var(--color-background);
+      radial-gradient(900px 620px at 88% -8%, oklch(0.8 0.13 76 / 0.13), transparent 62%),
+      radial-gradient(800px 600px at -10% 110%, oklch(0.8 0.1 205 / 0.06), transparent 60%),
+      var(--background);
     color: var(--color-foreground);
     font-family: var(--font-display);
     -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  /* Film grain + vignette over the whole interface */
+  body::before,
+  body::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 200;
+  }
+  /* static grain: no blend mode or animation, so it costs one cached layer */
+  body::before {
+    background-image: var(--grain);
+    opacity: 0.03;
+  }
+  body::after {
+    background: radial-gradient(ellipse 120% 90% at 50% 40%, transparent 55%, oklch(0 0 0 / 0.45));
   }
   ::selection {
-    background: var(--crimson);
-    color: white;
+    background: var(--signal);
+    color: var(--on-signal);
+  }
+  :focus-visible {
+    outline: 2px solid var(--signal);
+    outline-offset: 2px;
   }
 }
 
-/* ============ Utilities ============ */
+/* ============ Surfaces ============ */
 
 @utility glass {
-  background: linear-gradient(
-    135deg,
-    color-mix(in oklab, white 6%, transparent),
-    color-mix(in oklab, white 2%, transparent)
-  );
-  backdrop-filter: blur(18px) saturate(140%);
-  border: 1px solid color-mix(in oklab, white 8%, transparent);
+  background: linear-gradient(180deg, oklch(0.215 0.014 258 / 0.78), oklch(0.18 0.014 258 / 0.78));
+  backdrop-filter: blur(16px) saturate(130%);
+  border: 1px solid oklch(1 0 0 / 0.07);
   box-shadow:
-    0 1px 0 color-mix(in oklab, white 6%, transparent) inset,
-    0 20px 60px -20px oklch(0 0 0 / 0.6);
+    0 1px 0 oklch(1 0 0 / 0.05) inset,
+    0 24px 60px -28px oklch(0 0 0 / 0.75);
 }
 
 @utility glass-panel {
-  background: linear-gradient(
-    180deg,
-    color-mix(in oklab, white 4%, transparent),
-    color-mix(in oklab, white 1%, transparent)
-  );
-  backdrop-filter: blur(24px) saturate(150%);
-  border: 1px solid color-mix(in oklab, white 8%, transparent);
+  background: linear-gradient(180deg, oklch(0.175 0.014 258 / 0.92), oklch(0.155 0.014 258 / 0.92));
+  backdrop-filter: blur(20px);
+  border-right: 1px solid oklch(1 0 0 / 0.06);
 }
 
-@utility crimson-glow {
+/* Case paper — cream stock with fibre */
+@utility paper {
+  color: var(--paper-ink);
+  background: var(--grain), linear-gradient(170deg, oklch(0.95 0.035 88), oklch(0.89 0.045 84));
+  background-blend-mode: soft-light, normal;
   box-shadow:
-    0 0 0 1px color-mix(in oklab, var(--crimson) 40%, transparent),
-    0 0 30px -4px color-mix(in oklab, var(--crimson) 60%, transparent),
-    0 0 80px -20px color-mix(in oklab, var(--crimson) 80%, transparent);
+    0 1px 0 oklch(1 0 0 / 0.6) inset,
+    0 18px 30px -14px oklch(0 0 0 / 0.7),
+    0 3px 6px -2px oklch(0 0 0 / 0.4);
 }
 
-@utility gold-text {
-  background: linear-gradient(180deg, oklch(0.92 0.13 85), oklch(0.72 0.14 78));
+/* Dark felt evidence board */
+@utility board {
+  background:
+    var(--grain), radial-gradient(120% 90% at 50% 0%, oklch(0.22 0.018 60 / 0.6), transparent 70%),
+    linear-gradient(180deg, oklch(0.17 0.012 258), oklch(0.14 0.012 258));
+  background-blend-mode: overlay, normal, normal;
+  border: 1px solid oklch(1 0 0 / 0.06);
+  box-shadow:
+    0 0 0 6px oklch(0.2 0.02 60 / 0.5),
+    0 0 0 7px oklch(1 0 0 / 0.05),
+    0 40px 80px -30px oklch(0 0 0 / 0.9),
+    inset 0 0 120px oklch(0 0 0 / 0.55);
+}
+
+@utility signal-glow {
+  box-shadow:
+    0 0 0 1px oklch(0.8 0.13 76 / 0.45),
+    0 0 26px -6px oklch(0.8 0.13 76 / 0.55),
+    0 0 70px -24px oklch(0.8 0.13 76 / 0.7);
+}
+
+@utility signal-text {
+  background: linear-gradient(180deg, oklch(0.93 0.09 88), oklch(0.76 0.14 70));
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 
+/* Faint pinboard dot grid */
 @utility grid-bg {
-  background-image:
-    linear-gradient(to right, oklch(1 0 0 / 0.04) 1px, transparent 1px),
-    linear-gradient(to bottom, oklch(1 0 0 / 0.04) 1px, transparent 1px);
-  background-size: 44px 44px;
-  mask-image: radial-gradient(ellipse at center, black 40%, transparent 85%);
+  background-image: radial-gradient(oklch(1 0 0 / 0.07) 1px, transparent 1px);
+  background-size: 26px 26px;
+  mask-image: radial-gradient(ellipse at 50% 30%, black 30%, transparent 80%);
 }
 
-@utility scan-line {
-  position: relative;
-  overflow: hidden;
+/* ============ Type ============ */
+
+@utility eyebrow {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: var(--signal);
 }
-@utility noise {
-  position: relative;
+
+@utility headline {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  letter-spacing: -0.015em;
+  line-height: 0.98;
 }
-.noise::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  opacity: 0.04;
-  mix-blend-mode: overlay;
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/></filter><rect width='100%' height='100%' filter='url(%23n)' opacity='0.5'/></svg>");
+
+/* ============ Controls ============ */
+
+@utility btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  border-radius: 999px;
+  padding: 0.8rem 1.4rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--on-signal);
+  background: linear-gradient(180deg, oklch(0.87 0.12 84), oklch(0.77 0.14 72));
+  box-shadow:
+    0 1px 0 oklch(1 0 0 / 0.5) inset,
+    0 -2px 0 oklch(0 0 0 / 0.15) inset,
+    0 10px 30px -10px oklch(0.8 0.13 76 / 0.7);
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease,
+    opacity 0.2s;
+  &:hover {
+    transform: translateY(-1px);
+    box-shadow:
+      0 1px 0 oklch(1 0 0 / 0.5) inset,
+      0 -2px 0 oklch(0 0 0 / 0.15) inset,
+      0 16px 40px -10px oklch(0.8 0.13 76 / 0.85);
+  }
+  &:disabled {
+    opacity: 0.45;
+    transform: none;
+    cursor: not-allowed;
+  }
+}
+
+@utility btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  border-radius: 999px;
+  padding: 0.75rem 1.3rem;
+  font-size: 0.8rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  color: var(--foreground);
+  border: 1px solid oklch(1 0 0 / 0.14);
+  background: oklch(1 0 0 / 0.025);
+  transition:
+    border-color 0.2s,
+    background 0.2s;
+  &:hover {
+    border-color: oklch(0.8 0.13 76 / 0.5);
+    background: oklch(0.8 0.13 76 / 0.07);
+  }
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+/* Cursor-following lamp light on cards (set --mx / --my from JS) */
+@utility spotlight {
+  position: relative;
+  isolation: isolate;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    z-index: -1;
+    opacity: 0;
+    transition: opacity 0.35s;
+    background: radial-gradient(
+      420px circle at var(--mx, 50%) var(--my, 50%),
+      oklch(0.8 0.13 76 / 0.1),
+      transparent 45%
+    );
+  }
+  &:hover::before {
+    opacity: 1;
+  }
+}
+
+/* ============ Evidence props ============ */
+@layer components {
+  .pin {
+    width: 14px;
+    height: 14px;
+    border-radius: 999px;
+    background: radial-gradient(
+      circle at 35% 30%,
+      oklch(0.82 0.15 27),
+      oklch(0.52 0.2 27) 60%,
+      oklch(0.32 0.13 27)
+    );
+    box-shadow:
+      0 3px 4px oklch(0 0 0 / 0.55),
+      inset 0 1px 1px oklch(1 0 0 / 0.45);
+  }
+  .pin.brass {
+    background: radial-gradient(
+      circle at 35% 30%,
+      oklch(0.95 0.08 90),
+      oklch(0.75 0.13 74) 60%,
+      oklch(0.48 0.09 66)
+    );
+  }
+
+  /* Rubber stamp */
+  .stamp {
+    display: inline-block;
+    padding: 0.15em 0.55em;
+    border: 2px solid currentColor;
+    border-radius: 4px;
+    font-family: var(--font-mono);
+    font-weight: 700;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    line-height: 1.2;
+    mix-blend-mode: multiply;
+    animation: stamp-in 0.45s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+  }
+
+  /* Crime-scene tape */
+  .tape {
+    background:
+      repeating-linear-gradient(-45deg, oklch(0.82 0.15 85) 0 18px, oklch(0.16 0.01 258) 18px 36px)
+        top / 100% 5px no-repeat,
+      repeating-linear-gradient(-45deg, oklch(0.82 0.15 85) 0 18px, oklch(0.16 0.01 258) 18px 36px)
+        bottom / 100% 5px no-repeat,
+      oklch(0.84 0.15 86);
+    color: oklch(0.16 0.01 258);
+    box-shadow: 0 20px 40px -20px oklch(0 0 0 / 0.8);
+  }
 }
 
 /* ============ Keyframes ============ */
+
 @keyframes scan-y {
   0% {
-    transform: translateY(-120%);
+    transform: translateY(-100%);
     opacity: 0;
   }
-  10% {
-    opacity: 1;
-  }
-  90% {
+  15%,
+  85% {
     opacity: 1;
   }
   100% {
-    transform: translateY(320%);
+    transform: translateY(2000%);
     opacity: 0;
   }
 }
-@keyframes scan-x {
+@keyframes laser-sweep {
   0% {
-    transform: translateX(-120%);
+    transform: translateX(-100%);
     opacity: 0;
   }
-  10% {
-    opacity: 1;
-  }
-  90% {
+  20%,
+  80% {
     opacity: 1;
   }
   100% {
-    transform: translateX(320%);
+    transform: translateX(300%);
     opacity: 0;
   }
 }
 @keyframes pulse-node {
   0%,
   100% {
-    box-shadow: 0 0 0 0 color-mix(in oklab, var(--crimson) 60%, transparent);
+    box-shadow: 0 0 0 0 oklch(0.8 0.13 76 / 0.55);
   }
   50% {
-    box-shadow: 0 0 0 12px transparent;
+    box-shadow: 0 0 0 10px transparent;
   }
 }
 @keyframes float-y {
@@ -224,136 +406,94 @@
     transform: translateY(0);
   }
   50% {
-    transform: translateY(-10px);
+    transform: translateY(-8px);
   }
 }
 @keyframes wordmark-reveal {
   from {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
     transform: translateY(0);
   }
 }
-@keyframes laser-sweep {
-  0% {
-    transform: translateX(-100%);
-    opacity: 0;
-  }
-  20% {
-    opacity: 1;
-  }
-  80% {
-    opacity: 1;
-  }
-  100% {
-    transform: translateX(100%);
-    opacity: 0;
-  }
-}
-@keyframes draw-line {
-  from {
-    stroke-dashoffset: var(--l, 400);
-  }
+@keyframes marquee {
   to {
-    stroke-dashoffset: 0;
+    transform: translateX(-50%);
   }
 }
-@keyframes fingerprint-scan {
+@keyframes stamp-in {
   0% {
-    clip-path: inset(0 0 100% 0);
+    opacity: 0;
+    transform: scale(2.2) rotate(var(--rot, -8deg));
   }
   100% {
-    clip-path: inset(0 0 0 0);
+    opacity: 0.9;
+    transform: scale(1) rotate(var(--rot, -8deg));
+  }
+}
+@keyframes lamp-flicker {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  92% {
+    opacity: 1;
+  }
+  93% {
+    opacity: 0.82;
+  }
+  94% {
+    opacity: 1;
+  }
+  96% {
+    opacity: 0.9;
+  }
+}
+@keyframes caret {
+  50% {
+    opacity: 0;
   }
 }
 
 .animate-scan-y {
-  animation: scan-y 3.5s ease-in-out infinite;
-}
-.animate-scan-y-once {
-  animation: scan-y 2.4s ease-in-out 0.4s 1 both;
-}
-.animate-scan-x {
-  animation: scan-x 4s ease-in-out infinite;
-}
-.animate-pulse-node {
-  animation: pulse-node 2s ease-out infinite;
-}
-.animate-float-y {
-  animation: float-y 6s ease-in-out infinite;
-}
-.animate-wordmark {
-  animation: wordmark-reveal 1.2s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation: scan-y 2.6s ease-in-out infinite;
 }
 .animate-laser {
   animation: laser-sweep 2.2s ease-in-out infinite;
 }
-.animate-laser-once {
-  animation: laser-sweep 2.2s ease-in-out 0.6s 1 both;
+.animate-pulse-node {
+  animation: pulse-node 2s ease-out infinite;
+}
+.animate-marquee {
+  animation: marquee 38s linear infinite;
+}
+.animate-flicker {
+  animation: lamp-flicker 7s linear infinite;
+}
+.caret::after {
+  content: "▌";
+  margin-left: 1px;
+  color: var(--signal);
+  animation: caret 0.9s steps(1) infinite;
 }
 
-/* Pinned paper card (evidence board note) */
-@keyframes pin-tilt-in {
-  0% {
-    opacity: 0;
-    transform: translateY(20px) rotate(var(--tilt, -2deg)) scale(0.96);
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
-  100% {
-    opacity: 1;
-    transform: translateY(0) rotate(var(--tilt, -2deg)) scale(1);
-  }
-}
-.pin-note {
-  background: linear-gradient(180deg, oklch(0.96 0.02 85 / 0.96), oklch(0.9 0.03 82 / 0.94));
-  color: oklch(0.24 0.02 60);
-  border: 1px solid oklch(0.75 0.05 82 / 0.5);
-  box-shadow:
-    0 10px 30px -12px oklch(0 0 0 / 0.7),
-    0 2px 0 oklch(0 0 0 / 0.15) inset;
-  transform: rotate(var(--tilt, -2deg));
-  animation: pin-tilt-in 0.7s ease-out both;
-}
-.pin-note.dark-note {
-  background: linear-gradient(180deg, oklch(0.22 0.01 260 / 0.9), oklch(0.18 0.012 260 / 0.9));
-  color: oklch(0.94 0.005 260);
-  border: 1px solid oklch(1 0 0 / 0.08);
-}
-.pin-thumbtack {
-  width: 22px;
-  height: 22px;
-  border-radius: 999px;
-  background: radial-gradient(
-    circle at 35% 30%,
-    oklch(0.85 0.16 22),
-    oklch(0.5 0.22 22) 60%,
-    oklch(0.3 0.14 22) 100%
-  );
-  box-shadow:
-    0 2px 4px oklch(0 0 0 / 0.6),
-    0 0 12px oklch(0.66 0.24 22 / 0.6),
-    inset 0 1px 2px oklch(1 0 0 / 0.4);
 }
 
-.evidence-card {
-  transition:
-    transform 0.35s ease,
-    box-shadow 0.35s ease;
-}
-.evidence-card:hover {
-  transform: rotate(0deg) translateY(-4px) !important;
-  box-shadow:
-    0 0 0 1px oklch(0.66 0.24 22 / 0.4),
-    0 20px 60px -20px oklch(0.66 0.24 22 / 0.35),
-    0 30px 80px -30px oklch(0 0 0 / 0.8);
-}
-
-/* ── Sidebar scrollbar ─────────────────────────────────────────────────────── */
+/* ── Scrollbars ───────────────────────────────────────────────────────────── */
 .sidebar-scrollbar {
   scrollbar-width: thin;
-  scrollbar-color: oklch(1 0 0 / 0.08) transparent;
+  scrollbar-color: oklch(1 0 0 / 0.1) transparent;
 }
 .sidebar-scrollbar::-webkit-scrollbar {
   width: 4px;
@@ -362,14 +502,9 @@
   background: transparent;
 }
 .sidebar-scrollbar::-webkit-scrollbar-thumb {
-  background: oklch(1 0 0 / 0.08);
+  background: oklch(1 0 0 / 0.1);
   border-radius: 9999px;
 }
-.sidebar-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: oklch(1 0 0 / 0.15);
-}
-
-/* ── Scrollable rows without a visible scrollbar (case tabs) ───────────────── */
 .no-scrollbar {
   scrollbar-width: none;
 }

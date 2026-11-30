@@ -60,13 +60,13 @@ import { SharePanel } from "@/components/case/SharePanel";
 const SEVERITY: Record<Severity, { label: string; dot: string; pill: string }> = {
   high: {
     label: "High",
-    dot: "bg-[color:var(--crimson-glow)]",
-    pill: "border-[color:var(--crimson)]/50 bg-[color:var(--crimson)]/15 text-[color:var(--crimson-glow)]",
+    dot: "bg-[color:var(--thread-glow)]",
+    pill: "border-[color:var(--thread)]/50 bg-[color:var(--thread)]/15 text-[color:var(--thread-glow)]",
   },
   medium: {
     label: "Medium",
-    dot: "bg-amber-400",
-    pill: "border-amber-400/40 bg-amber-400/10 text-amber-300",
+    dot: "bg-orange-400",
+    pill: "border-orange-400/40 bg-orange-400/10 text-orange-300",
   },
   low: { label: "Low", dot: "bg-white/40", pill: "border-white/15 bg-white/5 text-foreground/70" },
 };
@@ -74,9 +74,9 @@ const SEVERITY: Record<Severity, { label: string; dot: string; pill: string }> =
 const RISK: Record<string, { label: string; tone: string }> = {
   high: {
     label: "HIGH RISK",
-    tone: "border-[color:var(--crimson)]/60 bg-[color:var(--crimson)]/15 text-[color:var(--crimson-glow)]",
+    tone: "border-[color:var(--thread)]/60 bg-[color:var(--thread)]/15 text-[color:var(--thread-glow)]",
   },
-  medium: { label: "MEDIUM RISK", tone: "border-amber-400/50 bg-amber-400/10 text-amber-300" },
+  medium: { label: "MEDIUM RISK", tone: "border-orange-400/50 bg-orange-400/10 text-orange-300" },
   low: { label: "LOW RISK", tone: "border-emerald-400/40 bg-emerald-400/10 text-emerald-300" },
   none: {
     label: "NO ISSUES FOUND",
@@ -87,7 +87,7 @@ const RISK: Record<string, { label: string; tone: string }> = {
 const VERDICT: Record<string, { label: string; tone: string; icon: typeof Check }> = {
   supported: {
     label: "Supported",
-    tone: "border-[color:var(--crimson)]/40 bg-[color:var(--crimson)]/10 text-[color:var(--crimson-glow)]",
+    tone: "border-[color:var(--signal)]/40 bg-[color:var(--signal)]/10 text-[color:var(--signal-glow)]",
     icon: CheckCircle2,
   },
   contradicted: {
@@ -104,7 +104,7 @@ const VERDICT: Record<string, { label: string; tone: string; icon: typeof Check 
 
 const REVIEW: Record<ReviewDecision, { label: string; tone: string }> = {
   confirmed: { label: "Confirmed", tone: "text-emerald-300" },
-  needs_follow_up: { label: "Follow up", tone: "text-amber-300" },
+  needs_follow_up: { label: "Follow up", tone: "text-orange-300" },
   dismissed: { label: "Dismissed", tone: "text-foreground/50" },
 };
 
@@ -123,7 +123,7 @@ function Section({
     <section className="space-y-3">
       <div className="flex items-center gap-2">
         <h3 className="flex items-center gap-2 text-xs font-semibold tracking-widest text-foreground/60">
-          <Icon className="h-3.5 w-3.5 text-[color:var(--crimson-glow)]" /> {title.toUpperCase()}
+          <Icon className="h-3.5 w-3.5 text-[color:var(--signal-glow)]" /> {title.toUpperCase()}
         </h3>
         {aside && <div className="ml-auto">{aside}</div>}
       </div>
@@ -181,7 +181,7 @@ function groupByDate(events: ReportEvent[]) {
 
 const MARK: Record<FindingMark, { label: string; tone: string }> = {
   new: { label: "NEW", tone: "border-sky-400/40 bg-sky-400/10 text-sky-300" },
-  changed: { label: "CHANGED", tone: "border-amber-400/40 bg-amber-400/10 text-amber-300" },
+  changed: { label: "CHANGED", tone: "border-orange-400/40 bg-orange-400/10 text-orange-300" },
 };
 
 function FindingCard({
@@ -348,7 +348,7 @@ function FindingCard({
                           className="w-full rounded-lg bg-black/25 p-2 text-left font-mono text-[11px] transition hover:bg-black/40"
                           title="Open this record in the evidence"
                         >
-                          <span className="text-[color:var(--gold)]">
+                          <span className="text-[color:var(--paper)]">
                             {x.ref}
                             {x.location ? ` · ${x.location}` : ""}
                           </span>
@@ -373,7 +373,7 @@ function FindingCard({
           <div className="mt-3 flex flex-wrap items-center gap-1.5">
             <button
               onClick={() => setExpanded((v) => !v)}
-              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[color:var(--gold)] hover:bg-white/5"
+              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[color:var(--paper)] hover:bg-white/5"
             >
               <Eye className="h-3.5 w-3.5" /> {expanded ? "Less" : "Details"}
             </button>
@@ -542,7 +542,7 @@ export function ReportView({
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-[10px] tracking-[0.3em] text-[color:var(--gold)]">
+              <span className="font-mono text-[10px] tracking-[0.3em] text-[color:var(--paper)]">
                 VERITO · {report.status === "partial" ? "PARTIAL REPORT" : "INVESTIGATION REPORT"}
               </span>
               <span
@@ -605,7 +605,7 @@ export function ReportView({
         <ReportChangesPanel changes={report.changes} />
 
         {report.status === "partial" && (
-          <div className="flex gap-2 rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-sm text-amber-100">
+          <div className="flex gap-2 rounded-xl border border-orange-400/30 bg-orange-400/10 p-3 text-sm text-orange-100">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
             <div>
               <span className="font-semibold">Partial report. </span>
@@ -667,7 +667,7 @@ export function ReportView({
             {!analyst && lower.length > 0 && primary.length > 0 && (
               <button
                 onClick={() => setShowLower((v) => !v)}
-                className="text-xs font-medium text-[color:var(--gold)] hover:underline"
+                className="text-xs font-medium text-[color:var(--paper)] hover:underline"
               >
                 {showLower
                   ? "Hide lower-priority findings"
@@ -702,7 +702,9 @@ export function ReportView({
                 return (
                   <div key={h.id} className="rounded-xl border border-white/5 bg-white/[0.02] p-4">
                     <div className="flex items-start gap-2">
-                      <span className="font-mono text-[11px] text-[color:var(--gold)]">{h.id}</span>
+                      <span className="font-mono text-[11px] text-[color:var(--paper)]">
+                        {h.id}
+                      </span>
                       <p className="flex-1 text-sm font-medium leading-snug">{h.statement}</p>
                     </div>
                     <div className="mt-2 flex items-center gap-2">
@@ -767,7 +769,7 @@ export function ReportView({
                   )}
                   <p className="mt-2 text-sm leading-relaxed text-foreground/80">{person.note}</p>
                   {person.identity_note && (
-                    <p className="mt-1 text-xs text-amber-300/80">{person.identity_note}</p>
+                    <p className="mt-1 text-xs text-orange-300/80">{person.identity_note}</p>
                   )}
                   {analyst && person.involvement_basis && (
                     <p className="mt-1 text-xs text-foreground/50">{person.involvement_basis}</p>
@@ -803,10 +805,10 @@ export function ReportView({
             <div className="space-y-4">
               {groupByDate(shownEvents).map((group) => (
                 <div key={group.date} className="grid gap-2 sm:grid-cols-[120px_1fr]">
-                  <div className="font-mono text-[11px] tracking-widest text-[color:var(--gold)] sm:pt-0.5">
+                  <div className="font-mono text-[11px] tracking-widest text-[color:var(--paper)] sm:pt-0.5">
                     {group.date}
                   </div>
-                  <ul className="space-y-2 border-l border-[color:var(--crimson)]/30 pl-4">
+                  <ul className="space-y-2 border-l border-[color:var(--signal)]/30 pl-4">
                     {group.events.map((event, i) => (
                       <li key={i} className="text-sm leading-relaxed">
                         {event.time && (
@@ -828,7 +830,7 @@ export function ReportView({
             {analyst && report.all_events.length > report.timeline.length && (
               <button
                 onClick={() => setFullTimeline((v) => !v)}
-                className="text-xs font-medium text-[color:var(--gold)] hover:underline"
+                className="text-xs font-medium text-[color:var(--paper)] hover:underline"
               >
                 {fullTimeline
                   ? "Show key events only"
@@ -838,7 +840,7 @@ export function ReportView({
             {!analyst && events.length > 12 && (
               <button
                 onClick={() => setMode("analyst")}
-                className="text-xs font-medium text-[color:var(--gold)] hover:underline"
+                className="text-xs font-medium text-[color:var(--paper)] hover:underline"
               >
                 See all {events.length} key events in the analyst view
               </button>
@@ -951,7 +953,7 @@ export function ReportView({
                           </span>
                         )}
                         {item.notes.length > 0 && (
-                          <span className="w-full text-xs text-amber-300/75">
+                          <span className="w-full text-xs text-orange-300/75">
                             {item.notes.join(" ")}
                           </span>
                         )}
@@ -1004,7 +1006,7 @@ export function ReportView({
               : "The evidence fingerprints, checks performed and method are in the analyst view."}
             <button
               onClick={() => setMode("analyst")}
-              className="ml-auto font-medium text-[color:var(--gold)] hover:underline"
+              className="ml-auto font-medium text-[color:var(--paper)] hover:underline"
             >
               Open analyst view
             </button>

@@ -1,265 +1,70 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import {
-  Activity,
-  AlertTriangle,
-  ArrowRight,
-  Ban,
-  Brain,
-  CheckCircle2,
-  ChevronDown,
-  CircleDot,
-  Coins,
-  Compass,
-  GitFork,
-  Loader2,
-  Pause,
-  Play,
-  Plus,
-  RefreshCw,
-  ShieldCheck,
-  Sparkles,
-  Square,
-  Trash2,
-  Wrench,
-} from "lucide-react";
-import { AgentStream, agentIcon } from "@/components/AgentStream";
+import { ArrowRight, ChevronDown, Loader2, Plus, Trash2 } from "lucide-react";
+import { AgentStream } from "@/components/AgentStream";
+import { Glyph } from "@/components/brand/Glyph";
 import { investigationsApi } from "@/lib/api";
-import {
-  AGENTS,
-  FINISHED_STATUSES,
-  type AgentRun,
-  type AgentStatus,
-  type CaseRecord,
-  type Decision,
-  type RunBudget,
-} from "@/lib/investigation";
+import { AGENTS, type CaseRecord, type Decision, type RunBudget } from "@/lib/investigation";
 import { messageOf, toast } from "@/lib/toast";
 import { allowanceText, exhausted, refreshUsage, useUsage } from "@/lib/usage";
+import { CaseBoard } from "./CaseBoard";
 
-// ── Layout of the orchestration graph ─────────────────────────────────────────
+const panelTitle = "font-mono text-[10.5px] uppercase tracking-[0.24em] text-foreground/55";
 
-const COL = 112;
-const NODE: Record<string, { x: number; y: number }> = {
-  collector: { x: 0, y: 1 },
-  analyzer: { x: 1, y: 1 },
-  planner: { x: 2, y: 1 },
-  timeline: { x: 3, y: 0 },
-  linker: { x: 3, y: 2 },
-  validator: { x: 4, y: 1 },
-  researcher: { x: 5, y: 1 },
-  challenger: { x: 6, y: 1 },
-  subject: { x: 7, y: 1 },
-  report: { x: 8, y: 1 },
-};
-const EDGES: [string, string][] = [
-  ["collector", "analyzer"],
-  ["analyzer", "planner"],
-  ["planner", "timeline"],
-  ["planner", "linker"],
-  ["timeline", "validator"],
-  ["linker", "validator"],
-  ["validator", "researcher"],
-  ["researcher", "challenger"],
-  ["challenger", "subject"],
-  ["subject", "report"],
-];
+// ── Orchestrator decisions, as a teletype dispatch log ────────────────────────
 
-const NODE_COLOR: Record<AgentStatus, { ring: string; fill: string; text: string }> = {
-  idle: {
-    ring: "rgba(255,255,255,0.15)",
-    fill: "rgba(255,255,255,0.03)",
-    text: "rgba(255,255,255,0.45)",
-  },
-  running: {
-    ring: "var(--crimson-glow)",
-    fill: "color-mix(in oklab, var(--crimson) 25%, transparent)",
-    text: "#fff",
-  },
-  done: { ring: "rgb(52 211 153 / 0.7)", fill: "rgb(52 211 153 / 0.12)", text: "rgb(167 243 208)" },
-  completed_with_warnings: {
-    ring: "rgb(251 191 36 / 0.7)",
-    fill: "rgb(251 191 36 / 0.1)",
-    text: "rgb(253 230 138)",
-  },
-  completed_with_fallback: {
-    ring: "rgb(251 191 36 / 0.7)",
-    fill: "rgb(251 191 36 / 0.1)",
-    text: "rgb(253 230 138)",
-  },
-  skipped: { ring: "rgba(255,255,255,0.18)", fill: "transparent", text: "rgba(255,255,255,0.35)" },
-  failed: {
-    ring: "rgb(248 113 113 / 0.8)",
-    fill: "rgb(248 113 113 / 0.12)",
-    text: "rgb(254 202 202)",
-  },
-  blocked: { ring: "rgba(255,255,255,0.12)", fill: "transparent", text: "rgba(255,255,255,0.3)" },
+const DECISION_TONE: Record<string, string> = {
+  start: "text-[color:var(--signal)]",
+  dispatch: "text-[color:var(--signal)]",
+  parallel: "text-[color:var(--uv)]",
+  budget: "text-orange-300",
+  recover: "text-orange-300",
+  quality: "text-[color:var(--uv)]",
+  approval: "text-[color:var(--paper)]",
+  stop: "text-[color:var(--thread-glow)]",
+  done: "text-[color:var(--uv)]",
 };
 
-function point(id: string) {
-  const n = NODE[id];
-  return { x: 56 + n.x * COL, y: 30 + n.y * 46 };
-}
-
-export function AgentGraph({ runs }: { runs: AgentRun[] }) {
-  const status = useMemo(() => Object.fromEntries(runs.map((r) => [r.id, r.status])), [runs]);
-  const width = 56 * 2 + COL * 8;
-  return (
-    <div className="glass overflow-x-auto rounded-2xl px-2 py-3">
-      <svg
-        viewBox={`0 0 ${width} 150`}
-        className="min-w-[760px]"
-        role="img"
-        aria-label="Agent orchestration graph"
-      >
-        {EDGES.map(([a, b]) => {
-          const p = point(a);
-          const q = point(b);
-          const live =
-            FINISHED_STATUSES.includes(status[a] as AgentStatus) && status[b] === "running";
-          const done = FINISHED_STATUSES.includes(status[b] as AgentStatus);
-          const mid = (p.x + q.x) / 2;
-          return (
-            <path
-              key={`${a}-${b}`}
-              d={`M${p.x + 17},${p.y} C${mid},${p.y} ${mid},${q.y} ${q.x - 17},${q.y}`}
-              fill="none"
-              stroke={
-                live
-                  ? "var(--crimson-glow)"
-                  : done
-                    ? "rgb(52 211 153 / 0.45)"
-                    : "rgba(255,255,255,0.12)"
-              }
-              strokeWidth={live ? 2 : 1.25}
-              strokeDasharray={live ? "5 5" : status[b] === "skipped" ? "3 4" : undefined}
-            >
-              {live && (
-                <animate
-                  attributeName="stroke-dashoffset"
-                  from="20"
-                  to="0"
-                  dur="0.8s"
-                  repeatCount="indefinite"
-                />
-              )}
-            </path>
-          );
-        })}
-        {AGENTS.map((agent) => {
-          const { x, y } = point(agent.id);
-          const st = (status[agent.id] ?? "idle") as AgentStatus;
-          const color = NODE_COLOR[st];
-          const Icon = agentIcon(agent.id);
-          return (
-            <g key={agent.id}>
-              <title>{`${agent.name} — ${st.replace(/_/g, " ")}`}</title>
-              {st === "running" && (
-                <circle
-                  cx={x}
-                  cy={y}
-                  r={17}
-                  fill="none"
-                  stroke="var(--crimson-glow)"
-                  strokeOpacity={0.5}
-                >
-                  <animate
-                    attributeName="r"
-                    from="17"
-                    to="26"
-                    dur="1.4s"
-                    repeatCount="indefinite"
-                  />
-                  <animate
-                    attributeName="stroke-opacity"
-                    from="0.6"
-                    to="0"
-                    dur="1.4s"
-                    repeatCount="indefinite"
-                  />
-                </circle>
-              )}
-              <circle
-                cx={x}
-                cy={y}
-                r={17}
-                fill={color.fill}
-                stroke={color.ring}
-                strokeWidth={1.5}
-                strokeDasharray={st === "skipped" ? "3 3" : undefined}
-              />
-              <Icon x={x - 8} y={y - 8} width={16} height={16} color={color.text} strokeWidth={2} />
-              <text
-                x={x}
-                y={y + 31}
-                textAnchor="middle"
-                fontSize={10}
-                fill={color.text}
-                fontFamily="var(--font-mono)"
-              >
-                {agent.short.toUpperCase()}
-              </text>
-            </g>
-          );
-        })}
-      </svg>
-    </div>
-  );
-}
-
-// ── Orchestrator decisions ────────────────────────────────────────────────────
-
-const DECISION_ICON: Record<string, { icon: typeof Brain; tone: string }> = {
-  start: { icon: Play, tone: "text-[color:var(--gold)]" },
-  dispatch: { icon: Sparkles, tone: "text-[color:var(--crimson-glow)]" },
-  parallel: { icon: GitFork, tone: "text-sky-300" },
-  budget: { icon: Coins, tone: "text-amber-300" },
-  recover: { icon: Wrench, tone: "text-amber-300" },
-  quality: { icon: ShieldCheck, tone: "text-emerald-300" },
-  approval: { icon: Pause, tone: "text-[color:var(--gold)]" },
-  stop: { icon: Ban, tone: "text-red-300" },
-  done: { icon: CheckCircle2, tone: "text-emerald-300" },
-};
-
-export function OrchestratorFeed({ decisions, live }: { decisions: Decision[]; live: boolean }) {
+function OrchestratorFeed({ decisions, live }: { decisions: Decision[]; live: boolean }) {
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
   }, [decisions.length]);
   return (
-    <div className="glass flex min-h-0 flex-col rounded-2xl">
+    <div className="glass flex min-h-0 flex-col overflow-hidden rounded-2xl">
       <div className="flex items-center gap-2 border-b border-white/5 px-4 py-3">
-        <Brain className="h-4 w-4 text-[color:var(--crimson-glow)]" />
-        <div className="text-xs font-semibold tracking-widest text-foreground/70">
-          ORCHESTRATOR DECISIONS
-        </div>
+        <span className={panelTitle}>Dispatch log</span>
         {live && (
-          <span className="ml-auto h-1.5 w-1.5 animate-pulse rounded-full bg-[color:var(--crimson-glow)]" />
+          <span className="ml-auto inline-flex items-center gap-1.5 font-mono text-[9.5px] tracking-[0.2em] text-[color:var(--thread-glow)]">
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[color:var(--thread-glow)]" />
+            ON AIR
+          </span>
         )}
       </div>
-      <div ref={scroller} className="max-h-72 space-y-2 overflow-y-auto px-4 py-3">
+      <div
+        ref={scroller}
+        className="max-h-80 space-y-2.5 overflow-y-auto bg-black/20 px-4 py-3.5 font-mono text-[11.5px] leading-relaxed"
+      >
         {decisions.length === 0 ? (
-          <p className="text-xs text-foreground/45">
+          <p className="text-foreground/40">
             The orchestrator explains each choice here — which agents it dispatches, what it skips
             and why.
           </p>
         ) : (
-          decisions.map((d, i) => {
-            const style = DECISION_ICON[d.kind] ?? { icon: CircleDot, tone: "text-foreground/50" };
-            const Icon = style.icon;
-            return (
-              <motion.div
-                key={`${i}-${d.text}`}
-                initial={{ opacity: 0, y: 4 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="flex gap-2 text-[13px] leading-snug"
-              >
-                <Icon className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${style.tone}`} />
-                <span className="text-foreground/85">{d.text}</span>
-              </motion.div>
-            );
-          })
+          decisions.map((d, i) => (
+            <motion.div
+              key={`${i}-${d.text}`}
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+            >
+              <span className={`mr-2 ${DECISION_TONE[d.kind] ?? "text-foreground/40"}`}>
+                [{d.kind.toUpperCase()}]
+              </span>
+              <span className="text-foreground/75">{d.text}</span>
+            </motion.div>
+          ))
         )}
+        {live && <div className="caret text-foreground/30" />}
       </div>
     </div>
   );
@@ -267,29 +72,25 @@ export function OrchestratorFeed({ decisions, live }: { decisions: Decision[]; l
 
 // ── Budget ────────────────────────────────────────────────────────────────────
 
-export function BudgetMeter({ budget }: { budget: RunBudget }) {
+function BudgetMeter({ budget }: { budget: RunBudget }) {
   if (!budget.limit) return null;
   const used = budget.used ?? 0;
   const pct = Math.min(100, Math.round((used / budget.limit) * 100));
   return (
-    <div className="glass rounded-2xl px-4 py-3">
-      <div className="flex items-center justify-between text-xs">
-        <span className="flex items-center gap-1.5 font-semibold tracking-widest text-foreground/70">
-          <Coins className="h-3.5 w-3.5 text-[color:var(--gold)]" /> AI BUDGET
-        </span>
-        <span className="font-mono text-foreground/60">
-          {used.toLocaleString()} / {budget.limit.toLocaleString()} tokens
-        </span>
+    <div className="glass rounded-2xl px-4 py-3.5">
+      <div className="flex items-center justify-between">
+        <span className={panelTitle}>AI budget</span>
+        <span className="font-mono text-[11px] text-foreground/55">{pct}%</span>
       </div>
-      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/5">
+      <div className="mt-2.5 h-1 overflow-hidden rounded-full bg-white/5">
         <div
-          className={`h-full rounded-full ${pct > 85 ? "bg-amber-400" : "bg-gradient-to-r from-[color:var(--crimson)] to-[color:var(--gold)]"}`}
+          className={`h-full rounded-full ${pct > 85 ? "bg-orange-400" : "bg-[color:var(--signal)]"}`}
           style={{ width: `${pct}%` }}
         />
       </div>
-      <div className="mt-1.5 text-[11px] text-foreground/45">
-        {budget.calls ?? 0} AI calls
-        {budget.cached ? ` · ${budget.cached} answered from cache (no tokens spent)` : ""}
+      <div className="mt-2 font-mono text-[10.5px] text-foreground/45">
+        {used.toLocaleString()} / {budget.limit.toLocaleString()} tokens · {budget.calls ?? 0} calls
+        {budget.cached ? ` · ${budget.cached} from cache` : ""}
       </div>
     </div>
   );
@@ -311,12 +112,12 @@ function PlanCard({ caseRec, onChanged }: { caseRec: CaseRecord; onChanged: () =
   }, [plan.hypotheses]);
   if (!plan.hypotheses?.length) return null;
 
-  const approve = async (edited: boolean) => {
+  const approve = async () => {
     setBusy(true);
     try {
       await investigationsApi.approvePlan(
         caseRec.id,
-        edited ? draft.filter((d) => d.trim()) : undefined,
+        draft.filter((d) => d.trim()),
       );
       toast.success("Plan approved — the agents are continuing.");
       onChanged();
@@ -329,26 +130,28 @@ function PlanCard({ caseRec, onChanged }: { caseRec: CaseRecord; onChanged: () =
 
   return (
     <div
-      className={`glass rounded-2xl p-5 ${awaiting ? "ring-1 ring-[color:var(--gold)]/40" : ""}`}
+      className={`glass rounded-2xl p-5 md:p-6 ${awaiting ? "ring-1 ring-[color:var(--signal)]/50" : ""}`}
     >
       <div className="flex flex-wrap items-center gap-2">
-        <Compass className="h-4 w-4 text-[color:var(--gold)]" />
-        <span className="text-xs font-semibold tracking-widest text-foreground/70">
-          INVESTIGATION PLAN
-        </span>
+        <Glyph name="planner" className="h-4 w-4 text-[color:var(--signal)]" />
+        <span className={panelTitle}>Investigation plan</span>
         {plan.case_type && (
           <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[11px]">
             {plan.case_type}
           </span>
         )}
         {plan.source === "rules" && (
-          <span className="text-[11px] text-amber-300/80">rule-based plan</span>
+          <span className="text-[11px] text-orange-300/80">rule-based plan</span>
         )}
         {plan.edited && (
-          <span className="text-[11px] text-[color:var(--gold)]">edited by analyst</span>
+          <span className="text-[11px] text-[color:var(--paper)]">edited by analyst</span>
         )}
       </div>
-      {plan.objective && <p className="mt-2 text-sm text-foreground/85">{plan.objective}</p>}
+      {plan.objective && (
+        <p className="headline mt-3 text-[22px] leading-snug text-foreground/90">
+          {plan.objective}
+        </p>
+      )}
       {awaiting ? (
         <div className="mt-4 space-y-2">
           <p className="text-xs text-foreground/55">
@@ -356,16 +159,18 @@ function PlanCard({ caseRec, onChanged }: { caseRec: CaseRecord; onChanged: () =
           </p>
           {draft.map((text, i) => (
             <div key={i} className="flex items-start gap-2">
-              <span className="mt-2 font-mono text-[11px] text-[color:var(--gold)]">H{i + 1}</span>
+              <span className="mt-2.5 w-6 font-mono text-[11px] text-[color:var(--signal)]">
+                H{i + 1}
+              </span>
               <textarea
                 value={text}
                 rows={2}
                 onChange={(e) => setDraft((d) => d.map((v, j) => (j === i ? e.target.value : v)))}
-                className="min-h-[44px] flex-1 resize-y rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-sm focus:border-[color:var(--gold)]/50 focus:outline-none"
+                className="min-h-[44px] flex-1 resize-y rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-sm focus:border-[color:var(--signal)]/50 focus:outline-none"
               />
               <button
                 onClick={() => setDraft((d) => d.filter((_, j) => j !== i))}
-                className="mt-1.5 grid h-8 w-8 place-items-center rounded-md text-foreground/50 hover:bg-white/5 hover:text-red-300"
+                className="mt-1.5 grid h-8 w-8 place-items-center rounded-md text-foreground/45 hover:bg-white/5 hover:text-[color:var(--thread-glow)]"
                 aria-label={`Remove hypothesis ${i + 1}`}
               >
                 <Trash2 className="h-3.5 w-3.5" />
@@ -376,31 +181,29 @@ function PlanCard({ caseRec, onChanged }: { caseRec: CaseRecord; onChanged: () =
             {draft.length < 6 && (
               <button
                 onClick={() => setDraft((d) => [...d, ""])}
-                className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-3 py-1.5 text-xs hover:bg-white/5"
+                className="btn-ghost !px-3.5 !py-2 !text-xs"
               >
                 <Plus className="h-3.5 w-3.5" /> Add hypothesis
               </button>
             )}
             <button
               disabled={busy || !draft.some((d) => d.trim())}
-              onClick={() => approve(true)}
-              className="ml-auto inline-flex items-center gap-2 rounded-full bg-[color:var(--crimson)] px-4 py-2 text-xs font-semibold tracking-widest text-white hover:bg-[color:var(--crimson-glow)] disabled:opacity-40"
+              onClick={approve}
+              className="btn-primary ml-auto !px-4 !py-2.5 !text-xs"
             >
-              {busy ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Play className="h-3.5 w-3.5" />
-              )}
-              APPROVE &amp; CONTINUE
+              {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              Approve &amp; continue
             </button>
           </div>
         </div>
       ) : (
-        <ol className="mt-3 space-y-1.5">
+        <ol className="mt-4 space-y-2">
           {plan.hypotheses.map((h) => (
-            <li key={h.id} className="flex gap-2 text-sm">
-              <span className="font-mono text-[11px] text-[color:var(--gold)]">{h.id}</span>
-              <span className="text-foreground/85">{h.statement}</span>
+            <li key={h.id} className="flex gap-3 text-sm">
+              <span className="w-6 shrink-0 font-mono text-[11px] leading-5 text-[color:var(--signal)]">
+                {h.id}
+              </span>
+              <span className="text-foreground/80">{h.statement}</span>
             </li>
           ))}
         </ol>
@@ -411,7 +214,7 @@ function PlanCard({ caseRec, onChanged }: { caseRec: CaseRecord; onChanged: () =
 
 // ── Run inspector ─────────────────────────────────────────────────────────────
 
-export function RunInspector({ caseRec }: { caseRec: CaseRecord }) {
+function RunInspector({ caseRec }: { caseRec: CaseRecord }) {
   const [open, setOpen] = useState(false);
   const diagnostics = caseRec.report?.diagnostics ?? {};
   const rows = AGENTS.flatMap((agent) => {
@@ -432,25 +235,22 @@ export function RunInspector({ caseRec }: { caseRec: CaseRecord }) {
     <div className="glass rounded-2xl">
       <button
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center gap-2 px-4 py-3 text-left"
+        aria-expanded={open}
+        className="flex w-full items-center gap-2 px-4 py-3.5 text-left"
       >
-        <Activity className="h-4 w-4 text-[color:var(--crimson-glow)]" />
-        <span className="text-xs font-semibold tracking-widest text-foreground/70">
-          RUN INSPECTOR
-        </span>
-        <span className="ml-2 hidden font-mono text-[11px] text-foreground/45 sm:inline">
-          {(totals.ms / 1000).toFixed(1)}s · {totals.calls} AI calls ·{" "}
-          {totals.tokens.toLocaleString()} tokens
+        <span className={panelTitle}>Run inspector</span>
+        <span className="ml-auto font-mono text-[10.5px] text-foreground/40">
+          {(totals.ms / 1000).toFixed(1)}s · {totals.calls} calls
         </span>
         <ChevronDown
-          className={`ml-auto h-4 w-4 text-foreground/50 transition ${open ? "rotate-180" : ""}`}
+          className={`h-4 w-4 text-foreground/40 transition ${open ? "rotate-180" : ""}`}
         />
       </button>
       {open && (
         <div className="space-y-4 border-t border-white/5 px-4 py-4">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[560px] text-left text-xs">
-              <thead className="text-foreground/45">
+            <table className="w-full min-w-[520px] text-left text-xs">
+              <thead className="text-foreground/40">
                 <tr>
                   {["Agent", "Status", "Time", "AI calls", "Tokens", "Fallbacks", "Notes"].map(
                     (h) => (
@@ -461,7 +261,7 @@ export function RunInspector({ caseRec }: { caseRec: CaseRecord }) {
                   )}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/5 text-foreground/80">
+              <tbody className="divide-y divide-white/5 text-foreground/75">
                 {rows.map(({ agent, d }) => (
                   <tr key={agent.id}>
                     <td className="py-1.5">{agent.name}</td>
@@ -470,14 +270,14 @@ export function RunInspector({ caseRec }: { caseRec: CaseRecord }) {
                     <td className="font-mono">
                       {d.llm.calls}
                       {d.llm.failures ? (
-                        <span className="text-amber-300"> ({d.llm.failures} failed)</span>
+                        <span className="text-orange-300"> ({d.llm.failures} failed)</span>
                       ) : null}
                     </td>
                     <td className="font-mono">
                       {(d.llm.prompt_tokens + d.llm.completion_tokens).toLocaleString()}
                     </td>
                     <td className="font-mono">{d.fallbacks}</td>
-                    <td className="max-w-[220px] truncate text-foreground/50" title={d.reason}>
+                    <td className="max-w-[220px] truncate text-foreground/45" title={d.reason}>
                       {d.reason}
                     </td>
                   </tr>
@@ -485,12 +285,13 @@ export function RunInspector({ caseRec }: { caseRec: CaseRecord }) {
               </tbody>
             </table>
           </div>
+          <div className="font-mono text-[10.5px] text-foreground/40">
+            {totals.tokens.toLocaleString()} tokens in total
+          </div>
           {notes.length > 0 && (
             <div>
-              <div className="mb-1 text-[10px] font-semibold tracking-widest text-foreground/45">
-                PROCESSING NOTES
-              </div>
-              <ul className="list-disc space-y-1 pl-4 text-xs text-foreground/65">
+              <div className={`${panelTitle} mb-1.5`}>Processing notes</div>
+              <ul className="list-disc space-y-1 pl-4 text-xs text-foreground/60">
                 {notes.map((n, i) => (
                   <li key={i}>{n}</li>
                 ))}
@@ -499,6 +300,48 @@ export function RunInspector({ caseRec }: { caseRec: CaseRecord }) {
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+// ── Empty / ready states ──────────────────────────────────────────────────────
+
+function Briefing({
+  eyebrow,
+  title,
+  children,
+}: {
+  eyebrow: string;
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="board relative overflow-hidden rounded-[26px] p-6 md:p-10">
+      <div
+        className="pointer-events-none absolute -right-20 -top-24 h-80 w-80 rounded-full animate-flicker"
+        style={{
+          background: "radial-gradient(closest-side, oklch(0.86 0.12 80 / 0.22), transparent)",
+        }}
+        aria-hidden
+      />
+      <div className="relative grid items-center gap-8 md:grid-cols-[1fr_auto]">
+        <div>
+          <div className="eyebrow">{eyebrow}</div>
+          <h3 className="headline mt-3 text-[clamp(2rem,4vw,3rem)]">{title}</h3>
+          {children}
+        </div>
+        <div className="hidden grid-cols-5 gap-2 md:grid" aria-hidden>
+          {AGENTS.map((a, i) => (
+            <div
+              key={a.id}
+              className="paper grid h-12 w-12 place-items-center rounded-[3px]"
+              style={{ transform: `rotate(${((i * 37) % 9) - 4}deg)` }}
+            >
+              <Glyph name={a.id} className="h-6 w-6" />
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
@@ -533,8 +376,10 @@ export function InvestigationTab({
         void refreshUsage();
       }
       if (kind === "resume") await investigationsApi.resumeRun(caseRec.id);
-      if (kind === "cancel") await investigationsApi.cancelRun(caseRec.id);
-      if (kind === "cancel") toast.info("Stopping the investigation…");
+      if (kind === "cancel") {
+        await investigationsApi.cancelRun(caseRec.id);
+        toast.info("Stopping the investigation…");
+      }
       onRefresh();
     } catch (err) {
       toast.error(messageOf(err));
@@ -543,134 +388,103 @@ export function InvestigationTab({
     }
   };
 
+  const spinner = (kind: typeof busy) =>
+    busy === kind ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null;
+
   if (!caseRec.evidence.length) {
     return (
-      <div className="glass rounded-2xl p-8 text-center">
-        <AlertTriangle className="mx-auto mb-3 h-6 w-6 text-[color:var(--gold)]" />
-        <div className="text-base font-semibold">Add evidence first</div>
-        <p className="mt-1 text-sm text-muted-foreground">
-          The agents investigate the files you upload. Add them in the Overview tab.
+      <Briefing eyebrow="No evidence on file" title="The board is empty.">
+        <p className="mt-3 max-w-md text-sm text-foreground/60">
+          The agents investigate the files you upload. Add them in the Overview tab first.
         </p>
-        <button
-          onClick={onOpenOverview}
-          className="mt-5 inline-flex items-center gap-2 rounded-full border border-white/15 px-4 py-2 text-xs font-semibold tracking-widest hover:bg-white/5"
-        >
-          GO TO OVERVIEW <ArrowRight className="h-3.5 w-3.5" />
+        <button onClick={onOpenOverview} className="btn-ghost mt-6">
+          Go to overview <ArrowRight className="h-4 w-4" />
         </button>
-      </div>
+      </Briefing>
     );
   }
 
   return (
     <div className="space-y-5">
-      {/* Controls */}
       {!started ? (
-        <div className="glass relative overflow-hidden rounded-2xl p-6 md:p-8">
-          <div
-            className="pointer-events-none absolute inset-0 opacity-40"
-            aria-hidden
-            style={{
-              background:
-                "radial-gradient(60% 100% at 50% 0%, oklch(0.66 0.24 22 / 0.3), transparent 70%)",
-            }}
-          />
-          <div className="relative">
-            <div className="font-mono text-[10px] tracking-[0.3em] text-[color:var(--crimson-glow)]">
-              READY TO INVESTIGATE
-            </div>
-            <h3 className="mt-2 text-xl font-semibold">
-              {caseRec.evidence.length} file{caseRec.evidence.length === 1 ? "" : "s"} ready for the
-              agents
-            </h3>
-            <p className="mt-1 max-w-2xl text-sm text-foreground/70">
-              The orchestrator reads every file, plans hypotheses, dispatches ten specialised
-              agents, validates every finding against the evidence and writes a report you can act
-              on.
-            </p>
-            <label className="mt-5 flex w-fit cursor-pointer items-center gap-3 text-sm">
-              <span
-                role="switch"
-                aria-checked={reviewPlan}
-                tabIndex={0}
-                onKeyDown={(e) => (e.key === " " || e.key === "Enter") && setReviewPlan((v) => !v)}
-                onClick={() => setReviewPlan((v) => !v)}
-                className={`relative h-5 w-9 rounded-full transition ${reviewPlan ? "bg-[color:var(--gold)]/70" : "bg-white/15"}`}
-              >
-                <span
-                  className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition ${reviewPlan ? "left-[18px]" : "left-0.5"}`}
-                />
-              </span>
-              <span className="text-foreground/80">
-                Let me review the plan before the agents continue
-              </span>
-            </label>
-            <button
-              onClick={() => act("start")}
-              disabled={busy !== "" || noRuns}
-              className="crimson-glow mt-5 inline-flex items-center gap-3 rounded-full bg-[color:var(--crimson)] px-6 py-3 text-sm font-semibold tracking-[0.2em] text-white transition hover:bg-[color:var(--crimson-glow)] disabled:opacity-50"
+        <Briefing
+          eyebrow="Ready to investigate"
+          title={`${caseRec.evidence.length} file${caseRec.evidence.length === 1 ? "" : "s"} on the board.`}
+        >
+          <p className="mt-3 max-w-xl text-sm leading-relaxed text-foreground/60">
+            The orchestrator reads every file, plans hypotheses, dispatches {AGENTS.length}{" "}
+            specialised agents, validates every finding against the evidence and writes a report you
+            can act on.
+          </p>
+          <label className="mt-6 flex w-fit cursor-pointer items-center gap-3 text-sm">
+            <span
+              role="switch"
+              aria-checked={reviewPlan}
+              tabIndex={0}
+              onKeyDown={(e) => (e.key === " " || e.key === "Enter") && setReviewPlan((v) => !v)}
+              onClick={() => setReviewPlan((v) => !v)}
+              className={`relative h-5 w-9 rounded-full transition ${reviewPlan ? "bg-[color:var(--signal)]" : "bg-white/15"}`}
             >
-              {busy === "start" ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Play className="h-4 w-4" />
-              )}
-              START INVESTIGATION
-            </button>
-            {runsNote && <p className="mt-2 text-xs text-foreground/50">{runsNote}</p>}
-          </div>
-        </div>
+              <span
+                className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all ${reviewPlan ? "left-[18px]" : "left-0.5"}`}
+              />
+            </span>
+            <span className="text-foreground/75">
+              Let me review the plan before the agents continue
+            </span>
+          </label>
+          <button
+            onClick={() => act("start")}
+            disabled={busy !== "" || noRuns}
+            className="btn-primary mt-6"
+          >
+            {spinner("start")} Start investigation <ArrowRight className="h-4 w-4" />
+          </button>
+          {runsNote && <p className="mt-2 text-xs text-foreground/45">{runsNote}</p>}
+        </Briefing>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
           {running && runStatus !== "stalled" && (
             <button
               onClick={() => act("cancel")}
               disabled={busy !== ""}
-              className="inline-flex items-center gap-2 rounded-full border border-white/15 px-4 py-2 text-xs font-semibold tracking-widest hover:bg-white/5 disabled:opacity-50"
+              className="btn-ghost !px-4 !py-2 !text-xs"
             >
-              <Square className="h-3.5 w-3.5" /> STOP
+              {spinner("cancel")} Stop
             </button>
           )}
           {(runStatus === "stalled" || runStatus === "failed" || runStatus === "cancelled") && (
             <button
               onClick={() => act("resume")}
               disabled={busy !== ""}
-              className="inline-flex items-center gap-2 rounded-full bg-[color:var(--crimson)] px-4 py-2 text-xs font-semibold tracking-widest text-white hover:bg-[color:var(--crimson-glow)] disabled:opacity-50"
+              className="btn-primary !px-4 !py-2 !text-xs"
             >
-              {busy === "resume" ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <RefreshCw className="h-3.5 w-3.5" />
-              )}
-              RESUME
+              {spinner("resume")} Resume
             </button>
           )}
           {!running && runStatus !== "awaiting_approval" && (
             <button
               onClick={() => act("start")}
               disabled={busy !== "" || noRuns}
-              className="inline-flex items-center gap-2 rounded-full border border-white/15 px-4 py-2 text-xs font-semibold tracking-widest hover:bg-white/5 disabled:opacity-50"
+              className="btn-ghost !px-4 !py-2 !text-xs"
               title={runsNote ?? "Run the agents again — files already read are reused"}
             >
-              <RefreshCw className="h-3.5 w-3.5" /> RE-RUN
+              {spinner("start")} Re-run
             </button>
           )}
           {!running && runsNote && (
             <span className="text-[11px] text-foreground/45">{runsNote}</span>
           )}
           {caseRec.report && caseRec.status === "complete" && (
-            <button
-              onClick={onOpenReport}
-              className="ml-auto inline-flex items-center gap-2 rounded-full bg-[color:var(--crimson)] px-4 py-2 text-xs font-semibold tracking-widest text-white hover:bg-[color:var(--crimson-glow)]"
-            >
-              OPEN REPORT <ArrowRight className="h-3.5 w-3.5" />
+            <button onClick={onOpenReport} className="btn-primary ml-auto !px-4 !py-2 !text-xs">
+              Open report <ArrowRight className="h-3.5 w-3.5" />
             </button>
           )}
         </div>
       )}
 
       {runStatus === "stalled" && (
-        <div className="flex gap-2 rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-sm text-amber-100">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+        <div className="rounded-xl border border-orange-400/30 bg-orange-400/10 p-3 text-sm text-orange-100">
           The server running this investigation stopped responding (free servers sleep when idle).
           Resume — files and AI answers already processed are reused, so it continues quickly.
         </div>
@@ -678,11 +492,14 @@ export function InvestigationTab({
 
       {started && (
         <>
-          <AgentGraph runs={caseRec.runs} />
-          <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+          <CaseBoard runs={caseRec.runs} />
+          <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
             <div className="min-w-0 space-y-5">
               <PlanCard caseRec={caseRec} onChanged={onRefresh} />
-              <AgentStream runs={caseRec.runs} />
+              <div>
+                <div className={`${panelTitle} mb-3 px-1`}>Field notes</div>
+                <AgentStream runs={caseRec.runs} />
+              </div>
             </div>
             <div className="space-y-5 lg:sticky lg:top-4 lg:self-start">
               <OrchestratorFeed

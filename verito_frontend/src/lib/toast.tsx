@@ -76,7 +76,7 @@ export function Toaster() {
               initial={{ opacity: 0, y: 12, scale: 0.98 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 8 }}
-              className={`pointer-events-auto flex items-start gap-2 rounded-xl border bg-[#101014]/95 px-3 py-2.5 text-sm shadow-2xl backdrop-blur ${tone}`}
+              className={`pointer-events-auto flex items-start gap-2 rounded-xl border bg-[color:var(--popover)]/95 px-3 py-2.5 text-sm shadow-2xl backdrop-blur ${tone}`}
             >
               <Icon className="mt-0.5 h-4 w-4 shrink-0" />
               <span className="min-w-0 flex-1 leading-snug">{item.text}</span>

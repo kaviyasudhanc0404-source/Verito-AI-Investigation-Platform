@@ -1,123 +1,100 @@
 import { motion } from "framer-motion";
+import { useId } from "react";
 
-export function VeritoWordmark({
-  size = "md",
-  animate = true,
-  continuousScan = false,
-}: {
-  size?: "sm" | "md" | "lg" | "xl";
-  animate?: boolean;
-  continuousScan?: boolean;
-}) {
-  const sizes = {
-    sm: "text-xl",
-    md: "text-3xl md:text-4xl",
-    lg: "text-4xl md:text-5xl",
-    xl: "text-[11vw] md:text-[7.5vw] leading-none",
-  } as const;
-
-  const lensSize = "h-[0.9em] w-[0.9em]";
-
-  const containerAnim = animate
-    ? { initial: { opacity: 0 }, animate: { opacity: 1 }, transition: { duration: 0.4 } }
-    : {};
-
-  const scanClass = animate ? "animate-scan-y-once" : "";
+/**
+ * The VERITO mark: a lens with two red threads pinned into a "V" — separate clues
+ * converging on one point of truth.
+ */
+export function VeritoMark({ className = "h-8 w-8", animate = false }) {
+  const id = useId();
+  const draw = (delay: number) =>
+    animate
+      ? {
+          initial: { pathLength: 0 },
+          animate: { pathLength: 1 },
+          transition: { delay, duration: 0.9, ease: [0.6, 0, 0.2, 1] as const },
+        }
+      : {};
+  const pop = (delay: number) =>
+    animate
+      ? {
+          initial: { scale: 0 },
+          animate: { scale: 1 },
+          transition: { delay, type: "spring" as const, stiffness: 400, damping: 14 },
+        }
+      : {};
 
   return (
-    <motion.div
-      {...containerAnim}
-      className={`relative inline-flex items-baseline font-brand font-bold tracking-[0.08em] ${sizes[size]}`}
-    >
-      <span className={animate ? "animate-wordmark" : ""}>V</span>
-      <span className={animate ? "animate-wordmark" : ""} style={{ animationDelay: "60ms" }}>
-        E
-      </span>
-      <span className={animate ? "animate-wordmark" : ""} style={{ animationDelay: "120ms" }}>
-        R
-      </span>
-      <span className={animate ? "animate-wordmark" : ""} style={{ animationDelay: "180ms" }}>
-        I
-      </span>
-      <span className={animate ? "animate-wordmark" : ""} style={{ animationDelay: "240ms" }}>
-        T
-      </span>
+    <svg viewBox="0 0 40 40" className={className} aria-hidden>
+      <defs>
+        <linearGradient id={`${id}-ring`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="oklch(0.94 0.08 88)" />
+          <stop offset="1" stopColor="oklch(0.7 0.13 70)" />
+        </linearGradient>
+        <radialGradient id={`${id}-glass`} cx=".35" cy=".3" r=".8">
+          <stop offset="0" stopColor="oklch(0.8 0.13 76 / 0.22)" />
+          <stop offset="1" stopColor="oklch(0.8 0.13 76 / 0)" />
+        </radialGradient>
+      </defs>
+      <circle cx="20" cy="20" r="17" fill={`url(#${id}-glass)`} />
+      <motion.circle
+        cx="20"
+        cy="20"
+        r="17"
+        fill="none"
+        stroke={`url(#${id}-ring)`}
+        strokeWidth="2"
+        {...draw(0)}
+      />
+      <motion.path
+        d="M10.5 12.5 Q15 21 20 28"
+        fill="none"
+        stroke="var(--thread-glow)"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        {...draw(0.35)}
+      />
+      <motion.path
+        d="M29.5 12.5 Q25 21 20 28"
+        fill="none"
+        stroke="var(--thread-glow)"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        {...draw(0.5)}
+      />
+      <motion.circle cx="10.5" cy="12.5" r="2.4" fill="oklch(0.88 0.1 84)" {...pop(0.25)} />
+      <motion.circle cx="29.5" cy="12.5" r="2.4" fill="oklch(0.88 0.1 84)" {...pop(0.4)} />
+      <motion.circle cx="20" cy="28" r="3" fill="var(--thread-glow)" {...pop(1.1)} />
+      <circle cx="19" cy="27" r=".9" fill="white" opacity=".6" />
+    </svg>
+  );
+}
 
-      {/* The "O" as a holographic magnifying lens */}
-      <span
-        className={`relative inline-grid ${lensSize} place-items-center align-baseline`}
-        aria-label="O"
-        style={{ transform: "translateY(0.05em)" }}
+const SIZES = {
+  sm: { mark: "h-7 w-7", text: "text-[26px]" },
+  md: { mark: "h-10 w-10", text: "text-4xl" },
+  lg: { mark: "h-14 w-14", text: "text-6xl" },
+} as const;
+
+export function VeritoWordmark({
+  size = "sm",
+  animate = false,
+}: {
+  size?: keyof typeof SIZES;
+  animate?: boolean;
+}) {
+  const s = SIZES[size];
+  return (
+    <span className="inline-flex items-center gap-2.5" aria-label="Verito">
+      <VeritoMark className={s.mark} animate={animate} />
+      <motion.span
+        initial={animate ? { opacity: 0, x: -6 } : false}
+        animate={{ opacity: 1, x: 0 }}
+        transition={{ delay: 0.3, duration: 0.6 }}
+        className={`headline ${s.text} leading-none text-foreground`}
       >
-        <motion.svg
-          viewBox="0 0 100 100"
-          className="absolute inset-0 h-full w-full"
-          initial={animate ? { scale: 0.4, opacity: 0, rotate: -30 } : false}
-          animate={{ scale: 1, opacity: 1, rotate: 0 }}
-          transition={{ delay: 0.35, duration: 0.7, type: "spring", stiffness: 120 }}
-        >
-          <defs>
-            <radialGradient id="lens-grad" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stopColor="oklch(0.98 0.03 22)" stopOpacity="0.15" />
-              <stop offset="70%" stopColor="oklch(0.66 0.24 22)" stopOpacity="0.35" />
-              <stop offset="100%" stopColor="oklch(0.4 0.2 22)" stopOpacity="0" />
-            </radialGradient>
-            <linearGradient id="lens-ring" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="oklch(0.9 0.14 82)" />
-              <stop offset="60%" stopColor="oklch(0.66 0.24 22)" />
-              <stop offset="100%" stopColor="oklch(0.9 0.14 82)" />
-            </linearGradient>
-          </defs>
-          <circle cx="50" cy="50" r="42" fill="url(#lens-grad)" />
-          <circle cx="50" cy="50" r="42" fill="none" stroke="url(#lens-ring)" strokeWidth="4" />
-          <circle
-            cx="50"
-            cy="50"
-            r="34"
-            fill="none"
-            stroke="oklch(0.66 0.24 22 / 0.35)"
-            strokeWidth="1"
-          />
-          {/* Fingerprint ridges */}
-          <g
-            stroke="oklch(0.9 0.14 82 / 0.7)"
-            strokeWidth="1"
-            fill="none"
-            style={{ animation: "fingerprint-scan 2.2s ease-in-out 0.7s both" }}
-          >
-            <path d="M30 55 Q50 30 70 55" />
-            <path d="M34 60 Q50 40 66 60" />
-            <path d="M38 64 Q50 48 62 64" />
-            <path d="M42 68 Q50 56 58 68" />
-            <path d="M46 71 Q50 64 54 71" />
-          </g>
-          <ellipse cx="38" cy="36" rx="10" ry="6" fill="white" opacity="0.15" />
-        </motion.svg>
-        {animate && (
-          <span
-            className="pointer-events-none absolute inset-[10%] overflow-hidden rounded-full"
-            aria-hidden
-          >
-            <span
-              className={`absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[color:var(--crimson-glow)] to-transparent ${scanClass}`}
-            />
-          </span>
-        )}
-      </span>
-
-      {/* Crimson laser sweep — one-shot on mount, or continuous when requested */}
-      {(animate || continuousScan) && (
-        <span className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
-          <span
-            className={`absolute inset-y-0 w-[30%] ${continuousScan ? "animate-laser" : "animate-laser-once"}`}
-            style={{
-              background:
-                "linear-gradient(90deg, transparent, oklch(0.66 0.24 22 / 0.7), transparent)",
-              filter: "blur(4px)",
-            }}
-          />
-        </span>
-      )}
-    </motion.div>
+        verito<span className="text-[color:var(--thread-glow)]">.</span>
+      </motion.span>
+    </span>
   );
 }

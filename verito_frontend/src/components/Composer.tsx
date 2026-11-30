@@ -164,7 +164,7 @@ export function Composer({
         setDrag(false);
         addFiles(e.dataTransfer.files);
       }}
-      className={`glass relative rounded-2xl transition ${drag ? "crimson-glow" : ""} ${compact ? "p-3" : "p-4"}`}
+      className={`glass relative rounded-2xl transition ${drag ? "signal-glow" : ""} ${compact ? "p-3" : "p-4"}`}
     >
       {items.length > 0 && (
         <div className="mb-3 flex flex-wrap gap-2">
@@ -175,7 +175,7 @@ export function Composer({
                 key={`${it.name}-${index}`}
                 className="group inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs"
               >
-                <Icon className="h-3.5 w-3.5 text-[color:var(--gold)]" />
+                <Icon className="h-3.5 w-3.5 text-[color:var(--paper)]" />
                 <span className="max-w-[180px] truncate text-foreground/90">{it.name}</span>
                 <button
                   onClick={() => removeItem(index)}
@@ -238,7 +238,7 @@ export function Composer({
             disabled={voice.state === "transcribing"}
             className={`grid h-9 w-9 place-items-center rounded-full transition ${
               voice.state === "recording"
-                ? "bg-[color:var(--crimson)]/20 text-[color:var(--crimson-glow)] animate-pulse-node"
+                ? "bg-[color:var(--signal)]/20 text-[color:var(--signal-glow)] animate-pulse-node"
                 : "text-foreground/70 hover:bg-white/5 hover:text-foreground"
             }`}
             aria-label={voice.state === "recording" ? "Stop recording" : "Voice input"}
@@ -257,7 +257,7 @@ export function Composer({
               {[6, 12, 8, 16, 10, 14, 7].map((h, i) => (
                 <span
                   key={i}
-                  className="w-[3px] rounded-full bg-[color:var(--crimson-glow)]"
+                  className="w-[3px] rounded-full bg-[color:var(--signal-glow)]"
                   style={{ height: h, animation: `float-y 0.9s ease-in-out ${i * 80}ms infinite` }}
                 />
               ))}
@@ -271,14 +271,14 @@ export function Composer({
         <button
           onClick={submit}
           disabled={disabled || (!text.trim() && items.length === 0)}
-          className="group relative inline-flex items-center gap-2 rounded-full bg-[color:var(--crimson)] px-4 py-2 text-xs font-semibold tracking-[0.2em] text-white transition hover:bg-[color:var(--crimson-glow)] disabled:cursor-not-allowed disabled:opacity-40"
+          className="group relative inline-flex items-center gap-2 rounded-full bg-[color:var(--signal)] px-4 py-2 text-xs font-semibold tracking-[0.2em] text-[color:var(--on-signal)] transition hover:bg-[color:var(--signal-glow)] disabled:cursor-not-allowed disabled:opacity-40"
         >
           <span>{submitLabel}</span>
           <ArrowUp className="h-3.5 w-3.5" />
         </button>
       </div>
 
-      <div className="pointer-events-none absolute inset-x-3 -bottom-px h-px bg-gradient-to-r from-transparent via-[color:var(--crimson)]/60 to-transparent" />
+      <div className="pointer-events-none absolute inset-x-3 -bottom-px h-px bg-gradient-to-r from-transparent via-[color:var(--signal)]/60 to-transparent" />
     </div>
   );
 }

@@ -94,7 +94,7 @@ export function ActivityLog({
             const Icon = ICON[entry.action] ?? History;
             return (
               <li key={`${entry.at}-${i}`} className="flex gap-2.5 text-xs">
-                <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[color:var(--gold)]" />
+                <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[color:var(--paper)]" />
                 <div className="min-w-0">
                   <p className="leading-relaxed text-foreground/80">{entry.text}</p>
                   <p
@@ -112,7 +112,7 @@ export function ActivityLog({
       {rows.length > 6 && (
         <button
           onClick={() => setAll((v) => !v)}
-          className="mt-3 text-[11px] font-medium text-[color:var(--gold)] hover:underline"
+          className="mt-3 text-[11px] font-medium text-[color:var(--paper)] hover:underline"
         >
           {all ? "Show less" : `Show all ${rows.length}`}
         </button>

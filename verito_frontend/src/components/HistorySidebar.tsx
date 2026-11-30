@@ -1,6 +1,4 @@
 import {
-  Plus,
-  MessageSquareText,
   Trash2,
   PanelLeftClose,
   PanelLeftOpen,
@@ -20,6 +18,7 @@ import {
 } from "lucide-react";
 import { CASE_STATUS_LABEL, type CaseRecord } from "@/lib/investigation";
 import { VeritoWordmark } from "./VeritoWordmark";
+import { Glyph } from "./brand/Glyph";
 import type { StoredUser } from "@/lib/auth-store";
 import { setUser } from "@/lib/auth-store";
 import { useEffect, useRef, useState } from "react";
@@ -119,14 +118,14 @@ function EditProfileModal({
       }}
     >
       <div
-        className="relative w-full max-w-md overflow-hidden rounded-3xl border border-white/10 bg-[#0f0f12] shadow-[0_0_80px_rgba(0,0,0,0.8)]"
+        className="relative w-full max-w-md overflow-hidden rounded-3xl border border-white/10 bg-[color:var(--popover)] shadow-[0_0_80px_rgba(0,0,0,0.8)]"
         style={{ animation: "wordmark-reveal 0.25s ease-out both" }}
         onMouseDown={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-white/5 px-6 py-4">
           <div>
-            <div className="font-mono text-[10px] tracking-[0.3em] text-[color:var(--crimson-glow)]">
+            <div className="font-mono text-[10px] tracking-[0.3em] text-[color:var(--signal-glow)]">
               IDENTITY · EDIT
             </div>
             <h2 className="mt-0.5 text-lg font-semibold text-foreground">Edit Profile</h2>
@@ -159,8 +158,8 @@ function EditProfileModal({
             <label className="font-mono text-[10px] tracking-[0.25em] text-foreground/50">
               FULL NAME
             </label>
-            <div className="flex items-center gap-2 rounded-xl border border-white/8 bg-white/[0.03] px-3 py-2.5 focus-within:border-[color:var(--crimson)]/50 transition">
-              <User className="h-4 w-4 shrink-0 text-[color:var(--crimson-glow)]" />
+            <div className="flex items-center gap-2 rounded-xl border border-white/8 bg-white/[0.03] px-3 py-2.5 focus-within:border-[color:var(--signal)]/50 transition">
+              <User className="h-4 w-4 shrink-0 text-[color:var(--signal-glow)]" />
               <input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -175,8 +174,8 @@ function EditProfileModal({
             <label className="font-mono text-[10px] tracking-[0.25em] text-foreground/50">
               EMAIL ADDRESS
             </label>
-            <div className="flex items-center gap-2 rounded-xl border border-white/8 bg-white/[0.03] px-3 py-2.5 focus-within:border-[color:var(--crimson)]/50 transition">
-              <Mail className="h-4 w-4 shrink-0 text-[color:var(--crimson-glow)]" />
+            <div className="flex items-center gap-2 rounded-xl border border-white/8 bg-white/[0.03] px-3 py-2.5 focus-within:border-[color:var(--signal)]/50 transition">
+              <Mail className="h-4 w-4 shrink-0 text-[color:var(--signal-glow)]" />
               <input
                 type="email"
                 value={email}
@@ -201,8 +200,8 @@ function EditProfileModal({
             <label className="font-mono text-[10px] tracking-[0.25em] text-foreground/50">
               CURRENT PASSWORD
             </label>
-            <div className="flex items-center gap-2 rounded-xl border border-white/8 bg-white/[0.03] px-3 py-2.5 focus-within:border-[color:var(--crimson)]/50 transition">
-              <Lock className="h-4 w-4 shrink-0 text-[color:var(--crimson-glow)]" />
+            <div className="flex items-center gap-2 rounded-xl border border-white/8 bg-white/[0.03] px-3 py-2.5 focus-within:border-[color:var(--signal)]/50 transition">
+              <Lock className="h-4 w-4 shrink-0 text-[color:var(--signal-glow)]" />
               <input
                 type="password"
                 value={currentPw}
@@ -219,8 +218,8 @@ function EditProfileModal({
               <label className="font-mono text-[10px] tracking-[0.25em] text-foreground/50">
                 NEW PASSWORD
               </label>
-              <div className="flex items-center gap-2 rounded-xl border border-white/8 bg-white/[0.03] px-3 py-2.5 focus-within:border-[color:var(--crimson)]/50 transition">
-                <Lock className="h-3.5 w-3.5 shrink-0 text-[color:var(--crimson-glow)]" />
+              <div className="flex items-center gap-2 rounded-xl border border-white/8 bg-white/[0.03] px-3 py-2.5 focus-within:border-[color:var(--signal)]/50 transition">
+                <Lock className="h-3.5 w-3.5 shrink-0 text-[color:var(--signal-glow)]" />
                 <input
                   type="password"
                   value={newPw}
@@ -234,8 +233,8 @@ function EditProfileModal({
               <label className="font-mono text-[10px] tracking-[0.25em] text-foreground/50">
                 CONFIRM
               </label>
-              <div className="flex items-center gap-2 rounded-xl border border-white/8 bg-white/[0.03] px-3 py-2.5 focus-within:border-[color:var(--crimson)]/50 transition">
-                <Lock className="h-3.5 w-3.5 shrink-0 text-[color:var(--crimson-glow)]" />
+              <div className="flex items-center gap-2 rounded-xl border border-white/8 bg-white/[0.03] px-3 py-2.5 focus-within:border-[color:var(--signal)]/50 transition">
+                <Lock className="h-3.5 w-3.5 shrink-0 text-[color:var(--signal-glow)]" />
                 <input
                   type="password"
                   value={confirmPw}
@@ -259,7 +258,7 @@ function EditProfileModal({
             <button
               type="submit"
               disabled={saving || success}
-              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[color:var(--crimson)] py-2.5 text-sm font-semibold text-white transition hover:bg-[color:var(--crimson-glow)] disabled:opacity-60 crimson-glow"
+              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[color:var(--signal)] py-2.5 text-sm font-semibold text-[color:var(--on-signal)] transition hover:bg-[color:var(--signal-glow)] disabled:opacity-60 signal-glow"
             >
               <Save className="h-4 w-4" />
               {saving ? "Saving…" : success ? "Saved!" : "Save Changes"}
@@ -414,12 +413,12 @@ export function HistorySidebar({
         <button
           onClick={onNew}
           aria-label="New investigation"
-          className={`group flex w-full items-center gap-2 rounded-lg border border-[color:var(--crimson)]/30 bg-[color:var(--crimson)]/10 text-sm font-medium text-[color:var(--crimson-glow)] transition hover:bg-[color:var(--crimson)]/20 ${
-            open ? "px-3 py-2 justify-start" : "h-10 justify-center"
+          className={`btn-primary w-full !text-[13px] !tracking-normal ${
+            open ? "!justify-start !rounded-xl !px-3 !py-2.5" : "!h-10 !rounded-xl !p-0"
           }`}
         >
-          <Plus className="h-4 w-4 shrink-0" />
-          {open && <span className="truncate">New investigation</span>}
+          <Glyph name="plus" className="h-4 w-4 shrink-0" accent="currentColor" />
+          {open && <span className="truncate">Open a new case</span>}
         </button>
       </div>
 
@@ -457,10 +456,10 @@ export function HistorySidebar({
           {/* Normal history */}
           <div>
             <div className="px-2 pb-1.5 font-mono text-[10px] tracking-[0.3em] text-foreground/40">
-              HISTORY
+              CASE FILES
             </div>
             {cases.length === 0 && (
-              <div className="px-2 text-xs text-muted-foreground">No investigations yet.</div>
+              <div className="px-2 text-xs text-muted-foreground">No cases on file yet.</div>
             )}
             <ul className="space-y-0.5">
               {normalCases.map((c) => (
@@ -498,10 +497,10 @@ export function HistorySidebar({
         >
           {/* Avatar */}
           <div className="relative shrink-0">
-            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-[color:var(--crimson)] to-[color:var(--crimson-glow)] text-xs font-bold text-white shadow-lg">
+            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-[color:var(--signal)] to-[color:var(--signal-glow)] text-xs font-bold text-[color:var(--on-signal)] shadow-lg">
               {initials}
             </div>
-            <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#0d0d0f] bg-emerald-500" />
+            <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[color:var(--popover)] bg-emerald-500" />
           </div>
           {open && (
             <div className="min-w-0 flex-1">
@@ -518,17 +517,17 @@ export function HistorySidebar({
         {/* Profile popup */}
         {profileOpen && (
           <div
-            className="absolute bottom-full left-0 mb-2 w-72 overflow-hidden rounded-2xl border border-white/10 bg-[#131316] shadow-2xl z-50"
+            className="absolute bottom-full left-0 mb-2 w-72 overflow-hidden rounded-2xl border border-white/10 bg-[color:var(--popover)] shadow-2xl z-50"
             style={{ animation: "wordmark-reveal 0.2s ease-out both" }}
           >
             {/* User info header */}
             <div className="border-b border-white/5 p-4">
               <div className="flex items-center gap-3">
                 <div className="relative shrink-0">
-                  <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[color:var(--crimson)] to-[color:var(--crimson-glow)] text-lg font-bold text-white shadow-lg">
+                  <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[color:var(--signal)] to-[color:var(--signal-glow)] text-lg font-bold text-[color:var(--on-signal)] shadow-lg">
                     {initials}
                   </div>
-                  <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-[#131316] bg-emerald-500" />
+                  <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-[color:var(--popover)] bg-emerald-500" />
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-semibold text-foreground text-base">
@@ -557,8 +556,8 @@ export function HistorySidebar({
                 }}
                 className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-foreground/80 transition hover:bg-white/5 hover:text-foreground group"
               >
-                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[color:var(--crimson)]/10">
-                  <User className="h-3.5 w-3.5 text-[color:var(--crimson-glow)]" />
+                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[color:var(--signal)]/10">
+                  <User className="h-3.5 w-3.5 text-[color:var(--signal-glow)]" />
                 </div>
                 <div className="min-w-0 flex-1 text-left">
                   <div className="font-medium">Edit Profile</div>
@@ -602,7 +601,7 @@ export function HistorySidebar({
             />
             <div
               ref={contextMenuRef}
-              className="fixed z-[9999] w-52 overflow-hidden rounded-xl border border-white/10 bg-[#131316] shadow-2xl"
+              className="fixed z-[9999] w-52 overflow-hidden rounded-xl border border-white/10 bg-[color:var(--popover)] shadow-2xl"
               style={{ left: contextMenu.x, top: contextMenu.y }}
               onPointerDownCapture={(e) => e.stopPropagation()}
               onClick={(e) => e.stopPropagation()}
@@ -654,6 +653,14 @@ export function HistorySidebar({
 
 // ── CaseItem ──────────────────────────────────────────────────────────────────
 
+const STATUS_DOT: Record<string, string> = {
+  draft: "bg-white/25",
+  processing: "bg-[color:var(--signal)] animate-pulse",
+  awaiting_approval: "bg-[color:var(--paper)]",
+  complete: "bg-[color:var(--uv)]",
+  failed: "bg-orange-400",
+};
+
 function CaseItem({
   c,
   active,
@@ -684,8 +691,8 @@ function CaseItem({
   return (
     <li className="group relative">
       {isRenaming ? (
-        <div className="flex items-center gap-2 rounded-lg bg-white/10 px-2 py-1.5 ring-1 ring-[color:var(--crimson)]/50">
-          <MessageSquareText className="h-3.5 w-3.5 shrink-0 text-[color:var(--crimson-glow)]" />
+        <div className="flex items-center gap-2 rounded-lg bg-white/10 px-2 py-1.5 ring-1 ring-[color:var(--signal)]/50">
+          <Glyph name="dossier" className="h-3.5 w-3.5 shrink-0 text-[color:var(--signal)]" />
           <input
             ref={renameInputRef}
             value={renameValue}
@@ -703,15 +710,22 @@ function CaseItem({
         <>
           <button
             onClick={() => onSelect(c.id)}
-            className={`flex w-full items-start gap-2 rounded-lg px-2 py-2 text-left text-sm transition ${
-              active ? "bg-white/10 text-foreground" : "text-foreground/80 hover:bg-white/5"
+            className={`relative flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition ${
+              active
+                ? "bg-white/[0.07] text-foreground"
+                : "text-foreground/75 hover:bg-white/[0.04]"
             }`}
           >
-            <MessageSquareText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[color:var(--crimson-glow)]" />
+            {active && (
+              <span className="absolute inset-y-2 left-0 w-0.5 rounded-full bg-[color:var(--signal)]" />
+            )}
+            <span
+              className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${STATUS_DOT[c.status] ?? STATUS_DOT.draft}`}
+            />
             <span className="min-w-0 flex-1 pr-6">
               <span className="flex items-center gap-1">
                 {pinned && (
-                  <Pin className="h-2.5 w-2.5 shrink-0 text-[color:var(--gold,#c9a84c)] opacity-70" />
+                  <Pin className="h-2.5 w-2.5 shrink-0 text-[color:var(--paper)] opacity-70" />
                 )}
                 <span className="block truncate">{c.title || "Untitled case"}</span>
               </span>
@@ -777,7 +791,7 @@ function ContextAction({
           : "text-foreground/80 hover:bg-white/5 hover:text-foreground"
       }`}
     >
-      <span className={danger ? "text-red-400" : "text-[color:var(--crimson-glow)]"}>{icon}</span>
+      <span className={danger ? "text-red-400" : "text-[color:var(--signal-glow)]"}>{icon}</span>
       <div className="min-w-0 flex-1 text-left">
         <div className="font-medium leading-tight">{label}</div>
         <div className="text-[11px] text-foreground/40 leading-tight mt-0.5">{sub}</div>
