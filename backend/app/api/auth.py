@@ -14,6 +14,7 @@ from app.schemas.auth import (
     TokenResponse,
     UpdateProfileRequest,
     UserResponse,
+    VerifyPasswordRequest,
 )
 from app.services import auth_service
 
@@ -54,15 +55,17 @@ async def google_login(body: GoogleLoginRequest) -> TokenResponse:
 @router.get("/me", response_model=UserResponse)
 async def me(current_user: dict = Depends(get_current_user)) -> UserResponse:
     """Return the currently authenticated user's profile."""
-    return UserResponse(
-        user_id=current_user["_id"],
-        name=current_user["name"],
-        email=current_user["email"],
-    )
+    return UserResponse.from_doc(current_user)
 
 
 @router.patch("/me", response_model=UserResponse)
 async def update_me(body: UpdateProfileRequest, current_user: dict = Depends(get_current_user)) -> UserResponse:
-    """Update the current user's name, email and/or password."""
-    user = await auth_service.update_profile(current_user, **body.model_dump())
-    return UserResponse(user_id=user["_id"], name=user["name"], email=user["email"])
+    """Update the profile; only the fields sent change. A new password needs the current one."""
+    user = await auth_service.update_profile(current_user, **body.model_dump(exclude_unset=True))
+    return UserResponse.from_doc(user)
+
+
+@router.post("/me/verify-password", status_code=204)
+async def verify_password(body: VerifyPasswordRequest, current_user: dict = Depends(get_current_user)) -> None:
+    """Check the current password before the profile form offers a new one."""
+    auth_service.check_password(current_user, body.password)

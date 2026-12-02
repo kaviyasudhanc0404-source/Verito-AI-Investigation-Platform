@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { motion } from "framer-motion";
-import { Glyph, type GlyphName } from "@/components/brand/Glyph";
+import { Check } from "lucide-react";
 import { ReportView } from "@/components/ReportView";
 import {
   CASE_STATUS_LABEL,
@@ -8,11 +8,12 @@ import {
   type ChatMessage,
   type FindingReview,
 } from "@/lib/investigation";
-import { AskTab } from "./AskTab";
+import { CaseAssistant } from "./AskTab";
 import { EvidenceViewerProvider } from "./Evidence";
 import { InvestigationTab } from "./InvestigationTab";
 import { OverviewTab } from "./OverviewTab";
 
+/** "ask" stays a valid URL tab: old links open the report with the assistant. */
 export type Tab = "overview" | "investigation" | "report" | "ask";
 export const TABS: Tab[] = ["overview", "investigation", "report", "ask"];
 
@@ -20,9 +21,8 @@ const STATUS_TONE: Record<string, string> = {
   draft: "border-white/15 bg-white/5 text-foreground/60",
   processing:
     "border-[color:var(--signal)]/50 bg-[color:var(--signal)]/10 text-[color:var(--signal)]",
-  awaiting_approval:
-    "border-[color:var(--paper)]/50 bg-[color:var(--paper)]/10 text-[color:var(--paper)]",
-  complete: "border-[color:var(--uv)]/40 bg-[color:var(--uv)]/10 text-[color:var(--uv)]",
+  awaiting_approval: "border-[color:var(--uv)]/50 bg-[color:var(--uv)]/10 text-[color:var(--uv)]",
+  complete: "border-[color:var(--clear)]/40 bg-[color:var(--clear)]/10 text-[color:var(--clear)]",
   failed: "border-orange-400/40 bg-orange-400/10 text-orange-300",
 };
 
@@ -30,6 +30,116 @@ export function defaultTab(c: CaseRecord): Tab {
   if (c.status === "complete" && c.report) return "report";
   if (c.status === "processing" || c.status === "awaiting_approval") return "investigation";
   return "overview";
+}
+
+type StageState = "done" | "live" | "todo";
+interface Stage {
+  id: Exclude<Tab, "ask">;
+  label: string;
+  detail: string;
+  state: StageState;
+  disabled?: boolean;
+}
+
+function stagesFor(c: CaseRecord): Stage[] {
+  const files = c.evidence.length;
+  const investigation: Pick<Stage, "detail" | "state"> =
+    c.status === "processing"
+      ? { detail: "Agents working", state: "live" }
+      : c.status === "awaiting_approval"
+        ? { detail: "Plan needs review", state: "live" }
+        : c.status === "complete"
+          ? { detail: "Complete", state: "done" }
+          : c.status === "failed"
+            ? { detail: "Needs attention", state: "live" }
+            : { detail: files ? "Ready to start" : "Waiting for evidence", state: "todo" };
+  return [
+    {
+      id: "overview",
+      label: "Evidence",
+      detail: `${files} file${files === 1 ? "" : "s"}`,
+      state: files ? "done" : "live",
+    },
+    { id: "investigation", label: "Investigation", ...investigation },
+    {
+      id: "report",
+      label: "Report",
+      detail: c.report ? "Ready" : "Not yet",
+      state: c.report ? "done" : "todo",
+      disabled: !c.report,
+    },
+  ];
+}
+
+/** The case's progress, doubling as its navigation. */
+function StageRail({
+  stages,
+  view,
+  onTab,
+}: {
+  stages: Stage[];
+  view: Tab;
+  onTab: (t: Tab) => void;
+}) {
+  return (
+    <nav aria-label="Case stages" className="mt-7">
+      <ol className="flex items-stretch">
+        {stages.map((s, i) => {
+          const on = view === s.id;
+          return (
+            <li key={s.id} className={`flex min-w-0 items-center sm:flex-1 ${on ? "flex-1" : ""}`}>
+              <button
+                onClick={() => onTab(s.id)}
+                disabled={s.disabled}
+                aria-current={on ? "page" : undefined}
+                className={`relative flex min-w-0 items-center gap-3 rounded-2xl sm:flex-1 ${on ? "flex-1" : ""} px-2.5 py-2.5 text-left transition disabled:cursor-not-allowed disabled:opacity-40 md:px-3.5 ${
+                  on ? "" : "hover:bg-white/[0.03]"
+                }`}
+              >
+                {on && (
+                  <motion.span
+                    layoutId="stage-active"
+                    className="float-panel absolute inset-0 rounded-2xl"
+                    transition={{ type: "spring", stiffness: 420, damping: 36 }}
+                  />
+                )}
+                <span
+                  className={`relative grid h-8 w-8 shrink-0 place-items-center rounded-full border font-mono text-[11px] ${
+                    s.state === "done"
+                      ? "border-[color:var(--clear)]/50 bg-[color:var(--clear)]/10 text-[color:var(--clear)]"
+                      : s.state === "live"
+                        ? "border-[color:var(--signal)] text-[color:var(--signal)] animate-pulse-node"
+                        : "border-white/15 text-foreground/45"
+                  }`}
+                >
+                  {s.state === "done" ? <Check className="h-3.5 w-3.5" /> : i + 1}
+                </span>
+                <span className="relative min-w-0">
+                  <span
+                    className={`truncate text-sm font-medium ${on ? "block text-foreground" : "hidden text-foreground/70 sm:block"}`}
+                  >
+                    {s.label}
+                  </span>
+                  <span className="hidden truncate text-[11.5px] text-foreground/45 sm:block">
+                    {s.detail}
+                  </span>
+                </span>
+              </button>
+              {i < stages.length - 1 && (
+                <span className="relative mx-1 h-px w-4 shrink-0 bg-white/10 sm:w-10 md:mx-2 md:w-16">
+                  <span
+                    className={`absolute inset-y-0 left-0 bg-gradient-to-r from-[color:var(--signal)] to-[color:var(--brass)] transition-all duration-700 ${
+                      s.state === "done" ? "w-full" : "w-0"
+                    }`}
+                  />
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
+  );
 }
 
 export function CaseWorkspace({
@@ -53,29 +163,8 @@ export function CaseWorkspace({
     () => Object.fromEntries((caseRec.report?.evidence ?? []).map((e) => [e.id, e.name])),
     [caseRec.report?.evidence],
   );
+  const view: Tab = tab === "ask" ? "report" : tab;
   const live = caseRec.status === "processing";
-  const tabs: { id: Tab; label: string; glyph: GlyphName; hint?: string; disabled?: boolean }[] = [
-    { id: "overview", label: "Overview", glyph: "dossier", hint: `${caseRec.evidence.length}` },
-    {
-      id: "investigation",
-      label: "Investigation",
-      glyph: "board",
-      hint: live ? "live" : caseRec.status === "awaiting_approval" ? "review" : undefined,
-    },
-    {
-      id: "report",
-      label: "Report",
-      glyph: "report",
-      disabled: !caseRec.report,
-      hint: caseRec.report ? "ready" : undefined,
-    },
-    {
-      id: "ask",
-      label: "Ask Verito",
-      glyph: "quote",
-      disabled: caseRec.status !== "complete",
-    },
-  ];
 
   return (
     <EvidenceViewerProvider
@@ -83,7 +172,7 @@ export function CaseWorkspace({
       evidence={caseRec.evidence}
       extraNames={reportNames}
     >
-      <div className="mx-auto max-w-6xl px-4 pb-24 pt-6 md:px-6 md:pt-8">
+      <div className="mx-auto max-w-6xl px-4 pb-36 pt-4 md:px-6 md:pt-6">
         {/* Case header */}
         <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
           <div className="min-w-0 flex-1">
@@ -91,14 +180,14 @@ export function CaseWorkspace({
               <span>CASE Nº {caseRec.id.replace("inv_", "").toUpperCase()}</span>
               {caseRec.sample && (
                 <span
-                  className="rounded-full border border-[color:var(--paper)]/40 px-2 py-px text-[color:var(--paper)]"
+                  className="rounded-full border border-[color:var(--uv)]/40 px-2 py-px text-[color:var(--uv)]"
                   title="A fictional example case — explore it freely, delete it any time"
                 >
                   SAMPLE
                 </span>
               )}
             </div>
-            <h1 className="headline mt-2 line-clamp-2 break-words text-[clamp(2rem,4.5vw,3.2rem)] leading-[1.05]">
+            <h1 className="headline mt-2 line-clamp-2 break-words text-[clamp(1.9rem,4.2vw,3rem)] leading-[1.05]">
               {caseRec.title || "Untitled case"}
             </h1>
           </div>
@@ -112,59 +201,16 @@ export function CaseWorkspace({
           </span>
         </div>
 
-        {/* Folder tabs */}
-        <nav
-          role="tablist"
-          aria-label="Case sections"
-          className="no-scrollbar mt-6 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-white/10"
-        >
-          {tabs.map(({ id, label, glyph, hint, disabled }) => {
-            const on = tab === id;
-            return (
-              <button
-                key={id}
-                role="tab"
-                aria-selected={on}
-                disabled={disabled}
-                onClick={() => onTab(id)}
-                className={`relative inline-flex shrink-0 items-center gap-2 rounded-t-xl px-4 py-2.5 text-sm transition disabled:cursor-not-allowed disabled:opacity-35 ${
-                  on
-                    ? "bg-white/[0.05] text-foreground"
-                    : "text-foreground/50 hover:bg-white/[0.02] hover:text-foreground"
-                }`}
-              >
-                <Glyph
-                  name={glyph}
-                  className={`h-4 w-4 ${on ? "text-[color:var(--signal)]" : ""}`}
-                  accent={on ? undefined : "currentColor"}
-                />
-                {label}
-                {hint && (
-                  <span
-                    className={`rounded-full px-1.5 py-px font-mono text-[9px] tracking-wider ${
-                      hint === "live"
-                        ? "bg-[color:var(--thread)]/20 text-[color:var(--thread-glow)]"
-                        : hint === "review"
-                          ? "bg-[color:var(--signal)]/15 text-[color:var(--signal)]"
-                          : "bg-white/10 text-foreground/55"
-                    }`}
-                  >
-                    {hint.toUpperCase()}
-                  </span>
-                )}
-                {on && (
-                  <motion.span
-                    layoutId="case-tab"
-                    className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-[color:var(--signal)]"
-                  />
-                )}
-              </button>
-            );
-          })}
-        </nav>
+        <StageRail stages={stagesFor(caseRec)} view={view} onTab={onTab} />
 
-        <div className="mt-6">
-          {tab === "overview" && (
+        <motion.div
+          key={view}
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.35 }}
+          className="mt-7"
+        >
+          {view === "overview" && (
             <OverviewTab
               caseRec={caseRec}
               onRefresh={onRefresh}
@@ -172,7 +218,7 @@ export function CaseWorkspace({
               onOpenInvestigation={() => onTab("investigation")}
             />
           )}
-          {tab === "investigation" && (
+          {view === "investigation" && (
             <InvestigationTab
               caseRec={caseRec}
               onRefresh={onRefresh}
@@ -180,7 +226,7 @@ export function CaseWorkspace({
               onOpenOverview={() => onTab("overview")}
             />
           )}
-          {tab === "report" &&
+          {view === "report" &&
             (caseRec.report ? (
               <ReportView
                 report={caseRec.report}
@@ -188,13 +234,21 @@ export function CaseWorkspace({
                 onReviewed={onReviewed}
               />
             ) : (
-              <div className="glass rounded-2xl p-8 text-center text-sm text-muted-foreground">
+              <div className="glass rounded-3xl p-10 text-center text-sm text-muted-foreground">
                 The report appears here when the investigation finishes.
               </div>
             ))}
-          {tab === "ask" && <AskTab caseRec={caseRec} onChat={onChat} />}
-        </div>
+        </motion.div>
       </div>
+
+      {caseRec.status === "complete" && (
+        <CaseAssistant
+          key={caseRec.id}
+          caseRec={caseRec}
+          onChat={onChat}
+          startOpen={tab === "ask"}
+        />
+      )}
     </EvidenceViewerProvider>
   );
 }

@@ -23,13 +23,16 @@ async def create_investigation(
     user_id: str,
     title: str,
     prompt: str,
+    title_auto: bool = False,
 ) -> dict:
-    """Insert a new investigation and return the document."""
+    """Insert a new investigation and return the document. `title_auto`: the analyst gave no
+    title, so the finished report's title replaces this provisional one."""
     now = utcnow()
     doc = {
         "_id": new_investigation_id(),
         "user_id": user_id,
         "title": title,
+        "title_auto": title_auto,
         "prompt": prompt,
         "status": "draft",                 # nothing runs until the analyst starts the investigation
         "pinned": False,
@@ -60,11 +63,14 @@ async def update_investigation(
     title: str | None = None,
     pinned: bool | None = None,
     prompt: str | None = None,
+    title_auto: bool = False,
 ) -> Optional[dict]:
-    """Update editable investigation metadata and return the updated document."""
+    """Update editable investigation metadata and return the updated document.
+    `title_auto` marks a title Verito chose; any other new title is the analyst's own and stays."""
     updates: dict = {"updated_at": utcnow()}
     if title is not None:
         updates["title"] = title
+        updates["title_auto"] = title_auto
     if pinned is not None:
         updates["pinned"] = pinned
     if prompt is not None:

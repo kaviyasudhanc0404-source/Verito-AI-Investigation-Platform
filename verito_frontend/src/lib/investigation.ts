@@ -15,6 +15,10 @@ export interface AgentDef {
   name: string;
   role: string;
   short: string;
+  /** What it leaves on the case file for the next agent. */
+  produces: string;
+  /** Folder-tab colour — the case-file colour code used wherever the agent is shown. */
+  tone: string;
 }
 
 /** Display order — the orchestrator decides what actually runs (see backend workflows/pipeline.py). */
@@ -24,61 +28,95 @@ export const AGENTS: AgentDef[] = [
     name: "Evidence Collector",
     short: "Collect",
     role: "Reads, fingerprints and indexes every file",
+    produces: "An indexed evidence locker with a SHA-256 print of every file",
+    tone: "oklch(0.7 0.17 28)",
   },
   {
     id: "analyzer",
     name: "Evidence Analyzer",
     short: "Analyse",
     role: "Extracts records, people and statements",
+    produces: "Records, people, amounts and statements pulled from each file",
+    tone: "oklch(0.76 0.13 55)",
   },
   {
     id: "planner",
     name: "Case Planner",
     short: "Plan",
     role: "Sets the case type and testable hypotheses",
+    produces: "The case type and a short list of hypotheses to test",
+    tone: "oklch(0.85 0.13 88)",
   },
   {
     id: "timeline",
     name: "Timeline Builder",
     short: "Timeline",
     role: "Reconstructs the sequence of events",
+    produces: "A dated sequence of events, gaps and overlaps",
+    tone: "oklch(0.8 0.12 125)",
   },
   {
     id: "linker",
     name: "Evidence Linker",
     short: "Link",
     role: "Cross-checks records between sources",
+    produces: "Matches and mismatches between ledgers, mail and statements",
+    tone: "oklch(0.78 0.11 165)",
   },
   {
     id: "validator",
     name: "Finding Validator",
     short: "Validate",
     role: "Re-checks every finding against the evidence",
+    produces: "Findings that survived a second check, with severity",
+    tone: "oklch(0.8 0.1 205)",
   },
   {
     id: "researcher",
     name: "Evidence Researcher",
     short: "Research",
     role: "Tests each hypothesis with grounded quotes",
+    produces: "A verdict on each hypothesis, backed by quotes",
+    tone: "oklch(0.76 0.07 240)",
   },
   {
     id: "challenger",
     name: "Challenger",
     short: "Challenge",
     role: "Argues the innocent explanation of each finding",
+    produces: "The strongest innocent explanation for each finding",
+    tone: "oklch(0.74 0.13 8)",
   },
   {
     id: "subject",
     name: "Subject Analyzer",
     short: "Profile",
     role: "Profiles the people of interest",
+    produces: "A profile of each person of interest and their part",
+    tone: "oklch(0.76 0.06 75)",
   },
   {
     id: "report",
     name: "Report Generator",
     short: "Report",
     role: "Writes the final, readable report",
+    produces: "The plain-English report you read, share and question",
+    tone: "oklch(0.93 0.03 85)",
   },
+];
+
+/** Who hands work to whom — the orchestrator's normal order (timeline and linker run side by side). */
+export const AGENT_FLOW: [AgentId, AgentId][] = [
+  ["collector", "analyzer"],
+  ["analyzer", "planner"],
+  ["planner", "timeline"],
+  ["planner", "linker"],
+  ["timeline", "validator"],
+  ["linker", "validator"],
+  ["validator", "researcher"],
+  ["researcher", "challenger"],
+  ["challenger", "subject"],
+  ["subject", "report"],
 ];
 
 export type LineKind = "info" | "ok" | "scan" | "warn" | "error";
@@ -434,6 +472,8 @@ export interface Usage {
   unlimited: boolean;
   runs: Allowance;
   questions: Allowance;
+  /** AI tokens the user's investigations spent in the last 24 h, and one run's budget. */
+  tokens?: { used_today: number; per_run: number };
   storage: {
     used_bytes: number;
     limit_bytes: number;

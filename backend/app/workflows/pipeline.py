@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 
 from app.agents import (
@@ -37,6 +38,7 @@ from app.agents import (
 from app.agents.base import AgentResult, AgentRun, PipelineContext, reset_agent_runs
 from app.core.config import get_settings
 from app.services import investigation_service, report_service
+from app.services import usage as usage_service
 from app.services.llm_service import budget_left, run_budget, track_usage, use_cache
 
 logger = logging.getLogger(__name__)
@@ -54,6 +56,12 @@ STAGES = (
     ("report", "Report Generator", report_generator.run),
 )
 UNTITLED = "Untitled case"
+
+
+def provisional_title(prompt: str) -> str:
+    """A name for a case opened without a title — its question's first line, until the report names it."""
+    first = re.split(r"[.?!\n]", (prompt or "").strip(), maxsplit=1)[0].strip()
+    return (first[:70].rsplit(" ", 1)[0] + "…" if len(first) > 70 else first) or UNTITLED
 # Stages every later stage depends on (evidence text, the case model) and the report itself.
 _REQUIRED = {"collector", "analyzer", "report"}
 # Execution order; stages in one group run concurrently.
@@ -221,6 +229,10 @@ async def run_investigation_pipeline(investigation_id: str, user_id: str, prompt
             + f" — AI budget for this run: {settings.run_token_budget:,} tokens.", "start")
         status = await orchestrator.run()
         run_summary = {"budget": budget.to_dict(), "decisions": ctx.decisions, "plan": ctx.plan}
+    try:
+        await usage_service.record_tokens(user_id, budget.used)
+    except Exception:                       # usage bookkeeping never breaks a run
+        logger.exception("Could not record token usage for %s", investigation_id)
 
     if status == "awaiting_approval":
         await investigation_service.update_investigation_status(investigation_id, "awaiting_approval")
@@ -236,7 +248,8 @@ async def run_investigation_pipeline(investigation_id: str, user_id: str, prompt
     title = ctx.outputs.get("report", {}).get("title")
     if title:
         inv = await investigation_service.get_investigation(investigation_id)
-        if inv and inv.get("title", "").strip() in {"", UNTITLED}:
+        # a case opened without a title takes the report's (the analyst's own title always stays)
+        if inv and (inv.get("title_auto") or inv.get("title", "").strip() in {"", UNTITLED}):
             await investigation_service.update_investigation(investigation_id, title=title)
     await emit("investigation_completed", {"investigation_id": investigation_id, "status": status})
     return status

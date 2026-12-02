@@ -381,6 +381,7 @@ def query_evidence(
                 "text": payload.get("text", ""),
                 "evidence_id": payload.get("evidence_id", ""),
                 "filename": payload.get("filename", ""),
+                "investigation_id": payload.get("investigation_id", ""),
                 "score": round(float(hit.score), 4),
             }
         )

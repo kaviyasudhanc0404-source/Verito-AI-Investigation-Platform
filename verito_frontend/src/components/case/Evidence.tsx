@@ -98,7 +98,7 @@ export function RefChip({
       type="button"
       onClick={() => open(id, quote)}
       title={name ? `${id} · ${name} — open the evidence` : `Open ${id}`}
-      className="inline-flex max-w-full items-center gap-1 rounded-md border border-[color:var(--signal)]/30 bg-[color:var(--signal)]/10 px-1.5 py-0.5 font-mono text-[10px] tracking-widest text-[color:var(--signal-glow)] transition hover:border-[color:var(--signal)]/60 hover:bg-[color:var(--signal)]/20"
+      className="inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded-md border border-[color:var(--signal)]/30 bg-[color:var(--signal)]/10 px-1.5 py-0.5 font-mono text-[10px] tracking-widest text-[color:var(--signal-glow)] transition hover:border-[color:var(--signal)]/60 hover:bg-[color:var(--signal)]/20"
     >
       {id}
       {withName && name && (
@@ -216,7 +216,7 @@ function EvidenceDrawer({
         <header className="flex items-start gap-3 border-b border-white/10 px-5 py-4">
           <FileSearch className="mt-0.5 h-5 w-5 shrink-0 text-[color:var(--signal-glow)]" />
           <div className="min-w-0 flex-1">
-            <div className="font-mono text-[10px] tracking-[0.3em] text-[color:var(--paper)]">
+            <div className="font-mono text-[10px] tracking-[0.3em] text-[color:var(--uv)]">
               EVIDENCE · {target.ref}
             </div>
             <div className="mt-0.5 truncate text-sm font-semibold">{doc?.name ?? "Loading…"}</div>
@@ -256,8 +256,8 @@ function EvidenceDrawer({
           </button>
         </header>
         {target.quote && (
-          <div className="border-b border-white/5 bg-[color:var(--paper)]/5 px-5 py-2.5 text-xs text-foreground/75">
-            <span className="font-semibold text-[color:var(--paper)]">Cited passage: </span>“
+          <div className="border-b border-white/5 bg-[color:var(--uv)]/5 px-5 py-2.5 text-xs text-foreground/75">
+            <span className="font-semibold text-[color:var(--uv)]">Cited passage: </span>“
             {target.quote}”
             {doc && !span && (
               <span className="ml-1 text-orange-300/80">
@@ -284,7 +284,7 @@ function EvidenceDrawer({
                   {doc.text.slice(0, span[0])}
                   <mark
                     ref={markRef}
-                    className="rounded bg-[color:var(--paper)]/30 px-0.5 text-foreground"
+                    className="rounded bg-[color:var(--uv)]/30 px-0.5 text-foreground"
                   >
                     {doc.text.slice(span[0], span[1])}
                   </mark>

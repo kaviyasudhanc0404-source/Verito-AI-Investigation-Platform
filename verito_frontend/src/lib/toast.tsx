@@ -50,7 +50,7 @@ export function messageOf(error: unknown, fallback = "Something went wrong."): s
 
 const STYLE: Record<Kind, { icon: typeof Info; tone: string }> = {
   error: { icon: AlertTriangle, tone: "border-red-500/30 text-red-200" },
-  success: { icon: CheckCircle2, tone: "border-emerald-400/30 text-emerald-200" },
+  success: { icon: CheckCircle2, tone: "border-[color:var(--clear)]/30 text-[color:var(--clear)]" },
   info: { icon: Info, tone: "border-white/15 text-foreground/85" },
 };
 

@@ -141,6 +141,75 @@ const PATHS = {
       <path d="M8.5 11.5 6.8 13.2a3 3 0 0 0 4.2 4.3l1.7-1.7M15.5 12.5l1.7-1.7a3 3 0 0 0-4.2-4.3l-1.7 1.7" />
     </>
   ),
+  // ── Evidence kinds ────────────────────────────────────────────────────────
+  doc: (
+    <>
+      <path d="M6 3h8l4 4v14H6z" />
+      <path d="M14 3v4h4" opacity=".55" />
+      <path d="M9 12h6M9 15.5h4" stroke={A} />
+    </>
+  ),
+  sheet: (
+    <>
+      <rect x="4" y="4" width="16" height="16" rx="1.5" />
+      <path d="M4 9.5h16M10 9.5V20" opacity=".55" />
+      <path d="M13 14h4" stroke={A} />
+    </>
+  ),
+  image: (
+    <>
+      <rect x="3.5" y="5" width="17" height="14" rx="1.5" />
+      <path d="M3.5 16l5-4.5 4 3.5 3-2.5 5 4" opacity=".7" />
+      <circle cx="16" cy="9" r="1.4" stroke={A} />
+    </>
+  ),
+  audio: (
+    <>
+      <path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2" />
+      <path d="M12 4v16" stroke={A} />
+    </>
+  ),
+  video: (
+    <>
+      <rect x="3" y="6" width="13" height="12" rx="1.5" />
+      <path d="M16 10.5 21 8v8l-5-2.5" />
+      <circle cx="7" cy="9.5" r=".9" stroke={A} />
+    </>
+  ),
+  mail: (
+    <>
+      <rect x="3" y="5.5" width="18" height="13" rx="1.5" />
+      <path d="m3.5 7 8.5 6.5L20.5 7" stroke={A} />
+    </>
+  ),
+  location: (
+    <>
+      <path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.8-6.5 11-6.5 11z" />
+      <circle cx="12" cy="10" r="2.3" stroke={A} />
+    </>
+  ),
+  attach: (
+    <>
+      <path d="M8.5 12.5 14 7a3 3 0 0 1 4.2 4.2l-7.4 7.4a5 5 0 0 1-7.1-7.1L10 5.2" />
+      <path d="M11.3 15.2 16.5 10" stroke={A} />
+    </>
+  ),
+  // The assistant: an iris with a spark
+  spark: (
+    <>
+      <path d="M12 3.5c.6 3.8 2.7 5.9 6.5 6.5-3.8.6-5.9 2.7-6.5 6.5-.6-3.8-2.7-5.9-6.5-6.5 3.8-.6 5.9-2.7 6.5-6.5z" />
+      <path
+        d="M18.5 15.5c.3 1.6 1.2 2.5 2.8 2.8-1.6.3-2.5 1.2-2.8 2.8-.3-1.6-1.2-2.5-2.8-2.8 1.6-.3 2.5-1.2 2.8-2.8z"
+        stroke={A}
+      />
+    </>
+  ),
+  rail: (
+    <>
+      <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
+      <path d="M9.5 4.5v15" stroke={A} />
+    </>
+  ),
   plus: <path d="M12 5v14M5 12h14" />,
   logout: (
     <>
@@ -173,3 +242,14 @@ export function Glyph({
     </svg>
   );
 }
+
+/** Glyph for each evidence kind (matches EvidenceItem["kind"]). */
+export const KIND_GLYPH = {
+  doc: "doc",
+  text: "sheet",
+  image: "image",
+  audio: "audio",
+  video: "video",
+  chat: "mail",
+  map: "location",
+} as const satisfies Record<string, GlyphName>;

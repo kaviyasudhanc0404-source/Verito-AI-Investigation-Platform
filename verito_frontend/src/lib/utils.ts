@@ -11,3 +11,15 @@ export function trackSpotlight(e: React.PointerEvent<HTMLElement>) {
   e.currentTarget.style.setProperty("--mx", `${e.clientX - r.left}px`);
   e.currentTarget.style.setProperty("--my", `${e.clientY - r.top}px`);
 }
+
+/** "Sam Rivera" → "SR" (for avatars). */
+export const initialsOf = (name?: string) =>
+  name
+    ? name
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((w) => w[0])
+        .join("")
+        .slice(0, 2)
+        .toUpperCase()
+    : "?";

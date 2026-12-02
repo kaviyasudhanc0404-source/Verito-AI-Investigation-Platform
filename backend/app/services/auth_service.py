@@ -139,6 +139,14 @@ async def google_login(id_token: str) -> dict:
     return user_doc
 
 
+def check_password(user: dict, password: str) -> None:
+    """Raise unless `password` is the account's current password."""
+    if not user.get("password_hash"):
+        raise BadRequestException("This account has no password yet. Set one instead.")
+    if not password or not verify_password(password, user["password_hash"]):
+        raise BadRequestException("Current password is incorrect.")
+
+
 async def update_profile(
     user: dict,
     *,
@@ -146,8 +154,14 @@ async def update_profile(
     email: str | None = None,
     current_password: str | None = None,
     new_password: str | None = None,
+    **details,
 ) -> dict:
-    """Update name/email/password. Changing the password requires the current one."""
+    """
+    Update the profile. `details` holds only the date_of_birth / phone / role keys the client
+    sent (None clears one); phone_country is the dialling country of `phone`. Changing a password
+    needs the current one; an account created with
+    Google sign-in has none, so it sets its first password directly.
+    """
     updates: dict = {}
     if name is not None and name.strip():
         updates["name"] = name.strip()
@@ -155,11 +169,13 @@ async def update_profile(
         if await _find_user_by_email(email):
             raise ConflictException("An account with this email already exists.")
         updates["email"] = email
+    for key in ("date_of_birth", "phone", "phone_country", "role"):
+        if key in details:
+            value = details[key]
+            updates[key] = value.isoformat() if hasattr(value, "isoformat") else value
     if new_password:
-        if not user.get("password_hash"):
-            raise BadRequestException("This account signs in with Google and has no password to change.")
-        if not current_password or not verify_password(current_password, user["password_hash"]):
-            raise BadRequestException("Current password is incorrect.")
+        if user.get("password_hash"):
+            check_password(user, current_password or "")
         updates["password_hash"] = hash_password(new_password)
     if updates:
         await collections.users().update_one({"_id": user["_id"]}, {"$set": updates})

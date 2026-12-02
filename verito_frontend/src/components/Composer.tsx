@@ -1,22 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  Paperclip,
-  Mic,
-  ArrowUp,
-  X,
-  FileText,
-  Image as ImageIcon,
-  Music,
-  MapPin,
-  MessageSquare,
-  Table,
-  Video,
-  Loader2,
-  Square,
-} from "lucide-react";
+import { ArrowUp, X } from "lucide-react";
+import { Glyph, KIND_GLYPH } from "@/components/brand/Glyph";
 import type { EvidenceItem } from "@/lib/investigation";
-import { chatApi } from "@/lib/api";
-import { messageOf, toast } from "@/lib/toast";
+import { appendSpoken, useVoice } from "@/lib/voice";
+import { VoiceButton, VoiceStatus } from "./VoiceButton";
 
 /** Same categories as the backend (utils/file_detector.py); the server's value replaces this after upload. */
 export function kindOf(name: string): EvidenceItem["kind"] {
@@ -29,60 +16,9 @@ export function kindOf(name: string): EvidenceItem["kind"] {
   return "doc";
 }
 
-const ICONS: Record<EvidenceItem["kind"], typeof FileText> = {
-  image: ImageIcon,
-  audio: Music,
-  video: Video,
-  doc: FileText,
-  text: Table,
-  chat: MessageSquare,
-  map: MapPin,
-};
-export const iconFor = (k: EvidenceItem["kind"]) => ICONS[k] ?? FileText;
-
-/** Microphone → Whisper transcription, appended to the text. */
-function useVoice(onText: (text: string) => void) {
-  const [state, setState] = useState<"idle" | "recording" | "transcribing">("idle");
-  const recorder = useRef<MediaRecorder | null>(null);
-  const chunks = useRef<Blob[]>([]);
-
-  const start = async () => {
-    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
-      toast.error("Voice input is not supported in this browser.");
-      return;
-    }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const rec = new MediaRecorder(stream);
-      chunks.current = [];
-      rec.ondataavailable = (e) => e.data.size && chunks.current.push(e.data);
-      rec.onstop = async () => {
-        stream.getTracks().forEach((t) => t.stop());
-        const blob = new Blob(chunks.current, { type: rec.mimeType || "audio/webm" });
-        if (blob.size < 1200) {
-          setState("idle");
-          return;
-        }
-        setState("transcribing");
-        try {
-          const { text } = await chatApi.transcribe(blob);
-          if (text) onText(text);
-        } catch (err) {
-          toast.error(messageOf(err, "Speech could not be transcribed."));
-        } finally {
-          setState("idle");
-        }
-      };
-      recorder.current = rec;
-      rec.start();
-      setState("recording");
-      setTimeout(() => rec.state === "recording" && rec.stop(), 60000); // 1-minute cap
-    } catch {
-      toast.error("Microphone access was denied.");
-    }
-  };
-  const stop = () => recorder.current?.state === "recording" && recorder.current.stop();
-  return { state, start, stop };
+/** The evidence-kind glyph (document, sheet, image, audio, video, email, location). */
+export function KindIcon({ kind, className }: { kind: EvidenceItem["kind"]; className?: string }) {
+  return <Glyph name={KIND_GLYPH[kind] ?? "doc"} className={className} />;
 }
 
 export function Composer({
@@ -91,7 +27,7 @@ export function Composer({
   autoFocus,
   compact,
   allowFiles = true,
-  submitLabel = "INVESTIGATE",
+  sendLabel = "Send",
   value,
   onValueChange,
   disabled,
@@ -101,7 +37,8 @@ export function Composer({
   autoFocus?: boolean;
   compact?: boolean;
   allowFiles?: boolean;
-  submitLabel?: string;
+  /** Accessible name of the round send button. */
+  sendLabel?: string;
   value?: string;
   onValueChange?: (text: string) => void;
   disabled?: boolean;
@@ -115,7 +52,7 @@ export function Composer({
   const areaRef = useRef<HTMLTextAreaElement>(null);
   // Raw File objects so the caller can upload them
   const rawFilesRef = useRef<File[]>([]);
-  const voice = useVoice((spoken) => setText(text ? `${text.trimEnd()} ${spoken}` : spoken));
+  const voice = useVoice((spoken) => setText(appendSpoken(text, spoken)));
 
   useEffect(() => {
     const el = areaRef.current;
@@ -150,6 +87,8 @@ export function Composer({
     rawFilesRef.current = [];
   };
 
+  const round = "grid h-10 w-10 shrink-0 place-items-center rounded-full transition";
+
   return (
     <div
       onDragOver={(e) => {
@@ -164,121 +103,90 @@ export function Composer({
         setDrag(false);
         addFiles(e.dataTransfer.files);
       }}
-      className={`glass relative rounded-2xl transition ${drag ? "signal-glow" : ""} ${compact ? "p-3" : "p-4"}`}
+      className={`glass relative rounded-[22px] p-2 transition focus-within:border-[color:var(--signal)]/40 ${drag ? "signal-glow" : ""}`}
     >
       {items.length > 0 && (
-        <div className="mb-3 flex flex-wrap gap-2">
-          {items.map((it, index) => {
-            const Icon = iconFor(it.kind);
-            return (
-              <div
-                key={`${it.name}-${index}`}
-                className="group inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs"
+        <div className="mb-2 flex flex-wrap gap-2 px-1 pt-1">
+          {items.map((it, index) => (
+            <div
+              key={`${it.name}-${index}`}
+              className="group inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs"
+            >
+              <KindIcon kind={it.kind} className="h-3.5 w-3.5 text-[color:var(--signal)]" />
+              <span className="max-w-[180px] truncate text-foreground/90">{it.name}</span>
+              <button
+                onClick={() => removeItem(index)}
+                className="opacity-60 transition hover:opacity-100"
+                aria-label={`Remove ${it.name}`}
               >
-                <Icon className="h-3.5 w-3.5 text-[color:var(--paper)]" />
-                <span className="max-w-[180px] truncate text-foreground/90">{it.name}</span>
-                <button
-                  onClick={() => removeItem(index)}
-                  className="opacity-60 transition hover:opacity-100"
-                  aria-label={`Remove ${it.name}`}
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </div>
-            );
-          })}
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+          ))}
         </div>
       )}
 
-      <textarea
-        ref={areaRef}
-        autoFocus={autoFocus}
-        rows={compact ? 1 : 3}
-        placeholder={placeholder}
-        value={text}
-        disabled={disabled}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && (compact ? !e.shiftKey : e.metaKey || e.ctrlKey)) {
-            e.preventDefault();
-            submit();
-          }
-        }}
-        className="min-h-[44px] w-full resize-none bg-transparent px-1 text-[15px] placeholder:text-foreground/40 focus:outline-none disabled:opacity-50"
-      />
+      {/* one row, like a chat box: [attach] [mic] text [send] */}
+      <div className="flex items-end gap-2">
+        {allowFiles && (
+          <>
+            <input
+              ref={fileRef}
+              type="file"
+              multiple
+              className="hidden"
+              onChange={(e) => {
+                addFiles(e.target.files);
+                e.target.value = "";
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              className={`${round} border border-white/12 bg-white/[0.05] text-foreground/75 hover:bg-white/[0.1] hover:text-foreground`}
+              aria-label="Attach evidence"
+              title="Attach evidence"
+            >
+              <Glyph name="attach" className="h-[18px] w-[18px]" />
+            </button>
+          </>
+        )}
+        <VoiceButton voice={voice} disabled={disabled} label="Speak your question" />
 
-      <div className="mt-2 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1">
-          {allowFiles && (
-            <>
-              <input
-                ref={fileRef}
-                type="file"
-                multiple
-                className="hidden"
-                onChange={(e) => {
-                  addFiles(e.target.files);
-                  e.target.value = "";
-                }}
-              />
-              <button
-                type="button"
-                onClick={() => fileRef.current?.click()}
-                className="grid h-9 w-9 place-items-center rounded-full text-foreground/70 transition hover:bg-white/5 hover:text-foreground"
-                aria-label="Attach evidence"
-                title="Attach evidence"
-              >
-                <Paperclip className="h-4 w-4" />
-              </button>
-            </>
-          )}
-          <button
-            type="button"
-            onClick={() => (voice.state === "recording" ? voice.stop() : voice.start())}
-            disabled={voice.state === "transcribing"}
-            className={`grid h-9 w-9 place-items-center rounded-full transition ${
-              voice.state === "recording"
-                ? "bg-[color:var(--signal)]/20 text-[color:var(--signal-glow)] animate-pulse-node"
-                : "text-foreground/70 hover:bg-white/5 hover:text-foreground"
-            }`}
-            aria-label={voice.state === "recording" ? "Stop recording" : "Voice input"}
-            title={voice.state === "recording" ? "Stop recording" : "Dictate (speech to text)"}
-          >
-            {voice.state === "transcribing" ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : voice.state === "recording" ? (
-              <Square className="h-3.5 w-3.5" />
-            ) : (
-              <Mic className="h-4 w-4" />
-            )}
-          </button>
-          {voice.state === "recording" && (
-            <div className="ml-2 flex items-end gap-[3px]" aria-hidden>
-              {[6, 12, 8, 16, 10, 14, 7].map((h, i) => (
-                <span
-                  key={i}
-                  className="w-[3px] rounded-full bg-[color:var(--signal-glow)]"
-                  style={{ height: h, animation: `float-y 0.9s ease-in-out ${i * 80}ms infinite` }}
-                />
-              ))}
-            </div>
-          )}
-          {voice.state === "transcribing" && (
-            <span className="ml-1 text-[11px] text-foreground/50">Transcribing…</span>
-          )}
-        </div>
+        <textarea
+          ref={areaRef}
+          autoFocus={autoFocus}
+          rows={compact ? 1 : 3}
+          placeholder={
+            { idle: placeholder, recording: "Listening…", transcribing: "Transcribing…" }[
+              voice.state
+            ]
+          }
+          value={text}
+          disabled={disabled}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && (compact ? !e.shiftKey : e.metaKey || e.ctrlKey)) {
+              e.preventDefault();
+              submit();
+            }
+          }}
+          className="min-h-[40px] flex-1 resize-none self-center bg-transparent px-1 py-2 text-[15px] leading-6 placeholder:text-foreground/40 focus:outline-none disabled:opacity-50"
+        />
 
         <button
+          type="button"
           onClick={submit}
           disabled={disabled || (!text.trim() && items.length === 0)}
-          className="group relative inline-flex items-center gap-2 rounded-full bg-[color:var(--signal)] px-4 py-2 text-xs font-semibold tracking-[0.2em] text-[color:var(--on-signal)] transition hover:bg-[color:var(--signal-glow)] disabled:cursor-not-allowed disabled:opacity-40"
+          aria-label={sendLabel}
+          title={sendLabel}
+          className={`${round} bg-[color:var(--signal)] text-[color:var(--on-signal)] shadow-[0_6px_18px_-6px_color-mix(in_oklch,var(--signal)_70%,transparent)] hover:bg-[color:var(--signal-glow)] disabled:cursor-not-allowed disabled:bg-white/[0.08] disabled:text-foreground/35 disabled:shadow-none`}
         >
-          <span>{submitLabel}</span>
-          <ArrowUp className="h-3.5 w-3.5" />
+          <ArrowUp className="h-[18px] w-[18px]" strokeWidth={2.4} />
         </button>
       </div>
 
-      <div className="pointer-events-none absolute inset-x-3 -bottom-px h-px bg-gradient-to-r from-transparent via-[color:var(--signal)]/60 to-transparent" />
+      <VoiceStatus voice={voice} className="px-3 pb-1 pt-2" />
     </div>
   );
 }

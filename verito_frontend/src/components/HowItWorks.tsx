@@ -2,7 +2,6 @@ import { motion, useScroll, useSpring } from "framer-motion";
 import { useRef } from "react";
 import { AGENTS } from "@/lib/investigation";
 import { trackSpotlight } from "@/lib/utils";
-import { Glyph } from "./brand/Glyph";
 
 const STEPS = [
   {
@@ -44,28 +43,6 @@ export function HowItWorks() {
             An orchestrator dispatches {AGENTS.length} agents, each with one job. You see every
             decision it makes — what runs, what is skipped, and why.
           </p>
-
-          <ul className="mt-9 grid max-w-md grid-cols-5 gap-2" aria-label="The agents">
-            {AGENTS.map((a, i) => (
-              <motion.li
-                key={a.id}
-                initial={{ opacity: 0, y: 10 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ delay: i * 0.05 }}
-                title={`${a.name} — ${a.role}`}
-                className="group flex flex-col items-center gap-1.5 rounded-xl border border-white/[0.06] bg-white/[0.02] px-1 py-3 transition hover:border-[color:var(--signal)]/40"
-              >
-                <Glyph
-                  name={a.id}
-                  className="h-6 w-6 text-foreground/70 transition group-hover:text-[color:var(--signal)]"
-                />
-                <span className="font-mono text-[8.5px] tracking-[0.14em] text-foreground/45 uppercase">
-                  {a.short}
-                </span>
-              </motion.li>
-            ))}
-          </ul>
         </div>
 
         <ol ref={ref} className="relative space-y-6 pl-10 md:pl-14">
@@ -90,7 +67,7 @@ export function HowItWorks() {
                 className="glass spotlight rounded-3xl p-6 md:p-8"
               >
                 <div className="flex items-baseline gap-4">
-                  <span className="headline text-5xl italic text-[color:var(--signal)] md:text-6xl">
+                  <span className="signal-text font-serif text-6xl italic leading-none md:text-7xl">
                     {String(i + 1).padStart(2, "0")}
                   </span>
                   <h3 className="text-xl font-medium tracking-tight md:text-2xl">{s.title}</h3>

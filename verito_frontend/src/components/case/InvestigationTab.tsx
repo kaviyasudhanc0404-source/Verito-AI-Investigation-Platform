@@ -16,13 +16,13 @@ const panelTitle = "font-mono text-[10.5px] uppercase tracking-[0.24em] text-for
 const DECISION_TONE: Record<string, string> = {
   start: "text-[color:var(--signal)]",
   dispatch: "text-[color:var(--signal)]",
-  parallel: "text-[color:var(--uv)]",
+  parallel: "text-[color:var(--clear)]",
   budget: "text-orange-300",
   recover: "text-orange-300",
-  quality: "text-[color:var(--uv)]",
-  approval: "text-[color:var(--paper)]",
+  quality: "text-[color:var(--clear)]",
+  approval: "text-[color:var(--uv)]",
   stop: "text-[color:var(--thread-glow)]",
-  done: "text-[color:var(--uv)]",
+  done: "text-[color:var(--clear)]",
 };
 
 function OrchestratorFeed({ decisions, live }: { decisions: Decision[]; live: boolean }) {
@@ -144,7 +144,7 @@ function PlanCard({ caseRec, onChanged }: { caseRec: CaseRecord; onChanged: () =
           <span className="text-[11px] text-orange-300/80">rule-based plan</span>
         )}
         {plan.edited && (
-          <span className="text-[11px] text-[color:var(--paper)]">edited by analyst</span>
+          <span className="text-[11px] text-[color:var(--uv)]">edited by analyst</span>
         )}
       </div>
       {plan.objective && (
@@ -318,9 +318,9 @@ function Briefing({
   return (
     <div className="board relative overflow-hidden rounded-[26px] p-6 md:p-10">
       <div
-        className="pointer-events-none absolute -right-20 -top-24 h-80 w-80 rounded-full animate-flicker"
+        className="pointer-events-none absolute -right-20 -top-24 h-80 w-80 rounded-full"
         style={{
-          background: "radial-gradient(closest-side, oklch(0.86 0.12 80 / 0.22), transparent)",
+          background: "radial-gradient(closest-side, oklch(0.8 0.1 205 / 0.18), transparent)",
         }}
         aria-hidden
       />

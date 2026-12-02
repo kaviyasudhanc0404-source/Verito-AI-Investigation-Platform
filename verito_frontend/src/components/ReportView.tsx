@@ -12,30 +12,21 @@
  * review controls, sharing and the case activity.
  */
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { motion } from "framer-motion";
 import {
   AlertTriangle,
-  BookOpen,
   Check,
   CheckCircle2,
   ChevronDown,
   CircleHelp,
-  Clock,
   Download,
   Eye,
   FileText,
   Flag,
   Fingerprint,
-  HelpCircle,
-  Lightbulb,
-  ListChecks,
   Loader2,
-  Network,
   Scale,
-  ScrollText,
-  Target,
-  Users,
   X,
   XCircle,
 } from "lucide-react";
@@ -51,6 +42,7 @@ import {
   type Severity,
 } from "@/lib/investigation";
 import { messageOf, toast } from "@/lib/toast";
+import { Glyph, type GlyphName } from "@/components/brand/Glyph";
 import { CitedText, RefChip, RefList, useCite } from "@/components/case/Evidence";
 import { ActivityStrip, CaseMap } from "@/components/case/Visuals";
 import { ActivityLog } from "@/components/case/ActivityLog";
@@ -77,10 +69,13 @@ const RISK: Record<string, { label: string; tone: string }> = {
     tone: "border-[color:var(--thread)]/60 bg-[color:var(--thread)]/15 text-[color:var(--thread-glow)]",
   },
   medium: { label: "MEDIUM RISK", tone: "border-orange-400/50 bg-orange-400/10 text-orange-300" },
-  low: { label: "LOW RISK", tone: "border-emerald-400/40 bg-emerald-400/10 text-emerald-300" },
+  low: {
+    label: "LOW RISK",
+    tone: "border-[color:var(--clear)]/40 bg-[color:var(--clear)]/10 text-[color:var(--clear)]",
+  },
   none: {
     label: "NO ISSUES FOUND",
-    tone: "border-emerald-400/40 bg-emerald-400/10 text-emerald-300",
+    tone: "border-[color:var(--clear)]/40 bg-[color:var(--clear)]/10 text-[color:var(--clear)]",
   },
 };
 
@@ -103,32 +98,128 @@ const VERDICT: Record<string, { label: string; tone: string; icon: typeof Check 
 };
 
 const REVIEW: Record<ReviewDecision, { label: string; tone: string }> = {
-  confirmed: { label: "Confirmed", tone: "text-emerald-300" },
+  confirmed: { label: "Confirmed", tone: "text-[color:var(--clear)]" },
   needs_follow_up: { label: "Follow up", tone: "text-orange-300" },
   dismissed: { label: "Dismissed", tone: "text-foreground/50" },
 };
 
+const slug = (t: string) => `r-${t.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+
 function Section({
-  icon: Icon,
+  glyph,
   title,
   children,
   aside,
 }: {
-  icon: typeof Target;
+  glyph: GlyphName;
   title: string;
   children: ReactNode;
   aside?: ReactNode;
 }) {
   return (
-    <section className="space-y-3">
-      <div className="flex items-center gap-2">
-        <h3 className="flex items-center gap-2 text-xs font-semibold tracking-widest text-foreground/60">
-          <Icon className="h-3.5 w-3.5 text-[color:var(--signal-glow)]" /> {title.toUpperCase()}
+    <section
+      id={slug(title)}
+      data-report-section={title}
+      className="glass scroll-mt-24 space-y-4 rounded-3xl p-5 md:p-7"
+    >
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/10 bg-white/[0.03] text-[color:var(--signal)]">
+          <Glyph name={glyph} className="h-[18px] w-[18px]" />
+        </span>
+        <h3 className="font-[family-name:var(--font-heading)] text-lg font-semibold tracking-tight">
+          {title}
         </h3>
         {aside && <div className="ml-auto">{aside}</div>}
       </div>
       {children}
     </section>
+  );
+}
+
+/** Sticky contents for wide screens; follows the section in view. */
+function ReportIndex({ watch }: { watch: unknown }) {
+  const [items, setItems] = useState<{ id: string; title: string }[]>([]);
+  const [active, setActive] = useState("");
+  useEffect(() => {
+    const els = Array.from(document.querySelectorAll<HTMLElement>("[data-report-section]"));
+    setItems(els.map((el) => ({ id: el.id, title: el.dataset.reportSection ?? "" })));
+    const io = new IntersectionObserver(
+      (entries) => entries.forEach((e) => e.isIntersecting && setActive(e.target.id)),
+      { rootMargin: "-25% 0px -65% 0px" },
+    );
+    els.forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, [watch]);
+  return (
+    <nav aria-label="Report contents" className="hidden xl:block">
+      <div className="sticky top-4 space-y-0.5 border-l border-white/10">
+        <div className="mb-3 pl-4 font-mono text-[10px] uppercase tracking-[0.24em] text-foreground/40">
+          Contents
+        </div>
+        {items.map((item) => (
+          <button
+            key={item.id}
+            onClick={() =>
+              document
+                .getElementById(item.id)
+                ?.scrollIntoView({ behavior: "smooth", block: "start" })
+            }
+            className={`relative block w-full truncate py-1.5 pl-4 text-left text-[13px] transition ${
+              active === item.id ? "text-foreground" : "text-foreground/45 hover:text-foreground/80"
+            }`}
+          >
+            {active === item.id && (
+              <motion.span
+                layoutId="report-index"
+                className="absolute -left-px inset-y-1 w-0.5 rounded-full bg-[color:var(--signal)]"
+              />
+            )}
+            {item.title}
+          </button>
+        ))}
+      </div>
+    </nav>
+  );
+}
+
+const RISK_LEVEL: Record<string, { value: number; color: string }> = {
+  high: { value: 1, color: "var(--thread-glow)" },
+  medium: { value: 0.66, color: "rgb(251 146 60)" },
+  low: { value: 0.33, color: "var(--clear)" },
+  none: { value: 0.05, color: "var(--clear)" },
+};
+
+/** Half-dial showing the overall risk level. */
+function RiskDial({ level, label }: { level: string; label: string }) {
+  const r = RISK_LEVEL[level] ?? RISK_LEVEL.none;
+  const arc = Math.PI * 52;
+  return (
+    <div className="relative w-40 shrink-0 text-center">
+      <svg viewBox="0 0 120 68" className="w-full" aria-hidden>
+        <path
+          d="M8 62 A52 52 0 0 1 112 62"
+          fill="none"
+          stroke="oklch(1 0 0 / 0.08)"
+          strokeWidth="9"
+          strokeLinecap="round"
+        />
+        <motion.path
+          d="M8 62 A52 52 0 0 1 112 62"
+          fill="none"
+          stroke={r.color}
+          strokeWidth="9"
+          strokeLinecap="round"
+          strokeDasharray={arc}
+          initial={{ strokeDashoffset: arc }}
+          animate={{ strokeDashoffset: arc * (1 - r.value) }}
+          transition={{ duration: 1.2, ease: [0.2, 0.7, 0.2, 1] }}
+          style={{ filter: `drop-shadow(0 0 8px ${r.color})` }}
+        />
+      </svg>
+      <div className="-mt-6 font-mono text-[10px] tracking-[0.2em]" style={{ color: r.color }}>
+        {label}
+      </div>
+    </div>
   );
 }
 
@@ -348,7 +439,7 @@ function FindingCard({
                           className="w-full rounded-lg bg-black/25 p-2 text-left font-mono text-[11px] transition hover:bg-black/40"
                           title="Open this record in the evidence"
                         >
-                          <span className="text-[color:var(--paper)]">
+                          <span className="text-[color:var(--uv)]">
                             {x.ref}
                             {x.location ? ` · ${x.location}` : ""}
                           </span>
@@ -373,7 +464,7 @@ function FindingCard({
           <div className="mt-3 flex flex-wrap items-center gap-1.5">
             <button
               onClick={() => setExpanded((v) => !v)}
-              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[color:var(--paper)] hover:bg-white/5"
+              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[color:var(--uv)] hover:bg-white/5"
             >
               <Eye className="h-3.5 w-3.5" /> {expanded ? "Less" : "Details"}
             </button>
@@ -535,26 +626,26 @@ export function ReportView({
       initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4 }}
-      className="glass overflow-hidden rounded-2xl"
+      className="space-y-5"
     >
-      {/* Header */}
-      <header className="border-b border-white/10 px-5 py-5 md:px-7">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-[10px] tracking-[0.3em] text-[color:var(--paper)]">
-                VERITO · {report.status === "partial" ? "PARTIAL REPORT" : "INVESTIGATION REPORT"}
-              </span>
-              <span
-                className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold tracking-widest ${risk.tone}`}
-              >
-                {risk.label}
-              </span>
+      {/* Verdict cover */}
+      <header className="float-panel relative overflow-hidden rounded-[28px]">
+        <span
+          className="pointer-events-none absolute -right-24 -top-28 h-72 w-72 rounded-full blur-3xl"
+          style={{
+            background: `color-mix(in oklab, ${(RISK_LEVEL[report.risk_level || "none"] ?? RISK_LEVEL.none).color} 35%, transparent)`,
+          }}
+          aria-hidden
+        />
+        <div className="relative flex flex-wrap items-center gap-6 p-6 md:p-8">
+          <div className="min-w-0 flex-1">
+            <div className="eyebrow">
+              {report.status === "partial" ? "Partial report" : "Investigation report"}
             </div>
-            <h2 className="mt-2 text-xl font-semibold leading-snug md:text-2xl">
+            <h2 className="headline mt-3 text-[clamp(1.8rem,3.6vw,2.7rem)] leading-[1.05]">
               {report.title || "Investigation report"}
             </h2>
-            <div className="mt-1 text-xs text-muted-foreground">
+            <div className="mt-3 text-[12.5px] text-foreground/50">
               {report.plan?.case_type && `${report.plan.case_type} · `}
               {report.generated_at &&
                 `Prepared ${new Date(report.generated_at).toLocaleString()} · `}
@@ -563,30 +654,39 @@ export function ReportView({
                 ` · ${reviewedCount} finding${reviewedCount === 1 ? "" : "s"} reviewed`}
             </div>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <div
-              className="flex rounded-lg border border-white/10 p-0.5 text-xs"
-              role="tablist"
-              aria-label="Report view"
-            >
-              {(["executive", "analyst"] as Mode[]).map((m) => (
-                <button
-                  key={m}
-                  role="tab"
-                  aria-selected={mode === m}
-                  onClick={() => setMode(m)}
-                  className={`rounded-md px-3 py-1 capitalize transition ${mode === m ? "bg-white/10 text-foreground" : "text-foreground/55 hover:text-foreground"}`}
-                >
-                  {m}
-                </button>
-              ))}
-            </div>
+          <RiskDial level={report.risk_level || "none"} label={risk.label} />
+        </div>
+        <div className="relative flex flex-wrap items-center gap-2 border-t border-white/[0.07] px-4 py-3 md:px-6">
+          <div
+            className="flex rounded-full border border-white/10 bg-black/20 p-0.5 text-xs"
+            role="tablist"
+            aria-label="Report view"
+          >
+            {(["executive", "analyst"] as Mode[]).map((m) => (
+              <button
+                key={m}
+                role="tab"
+                aria-selected={mode === m}
+                onClick={() => setMode(m)}
+                className={`relative rounded-full px-3.5 py-1.5 capitalize transition ${mode === m ? "text-[color:var(--on-signal)]" : "text-foreground/55 hover:text-foreground"}`}
+              >
+                {mode === m && (
+                  <motion.span
+                    layoutId="report-mode"
+                    className="absolute inset-0 rounded-full bg-[color:var(--signal)]"
+                  />
+                )}
+                <span className="relative">{m}</span>
+              </button>
+            ))}
+          </div>
+          <div className="ml-auto flex flex-wrap gap-2">
             {(["pdf", "docx", "json"] as const).map((format) => (
               <button
                 key={format}
                 onClick={() => download(format)}
                 disabled={downloading !== null}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-medium transition hover:bg-white/10 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-medium transition hover:bg-white/10 disabled:opacity-50"
               >
                 {downloading === format ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -601,417 +701,426 @@ export function ReportView({
         </div>
       </header>
 
-      <div className="space-y-9 px-5 py-6 md:px-7">
-        <ReportChangesPanel changes={report.changes} />
+      <div className="grid gap-6 xl:grid-cols-[180px_minmax(0,1fr)]">
+        <ReportIndex watch={`${mode}|${report.generated_at}|${fullTimeline}`} />
+        <div className="min-w-0 space-y-5">
+          <ReportChangesPanel changes={report.changes} />
 
-        {report.status === "partial" && (
-          <div className="flex gap-2 rounded-xl border border-orange-400/30 bg-orange-400/10 p-3 text-sm text-orange-100">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-            <div>
-              <span className="font-semibold">Partial report. </span>
-              {report.quality.reasons.join(" ")}
+          {report.status === "partial" && (
+            <div className="flex gap-2 rounded-xl border border-orange-400/30 bg-orange-400/10 p-3 text-sm text-orange-100">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <div>
+                <span className="font-semibold">Partial report. </span>
+                {report.quality.reasons.join(" ")}
+              </div>
             </div>
-          </div>
-        )}
-
-        {/* 1. Bottom line + key figures */}
-        <Section icon={ScrollText} title="Bottom line">
-          <p className="text-[15px] leading-relaxed text-foreground/90 md:text-base">
-            {report.summary}
-          </p>
-          {report.key_figures && report.key_figures.length > 0 && (
-            <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              {report.key_figures.map((k) => (
-                <div key={k.label} className="rounded-xl border border-white/5 bg-white/[0.03] p-3">
-                  <dt className="text-[10px] font-semibold tracking-widest text-foreground/45">
-                    {k.label.toUpperCase()}
-                  </dt>
-                  <dd className="mt-1 text-xl font-semibold tracking-tight md:text-2xl">
-                    {k.value}
-                  </dd>
-                  {k.hint && (
-                    <dd className="mt-0.5 truncate text-[11px] text-foreground/50" title={k.hint}>
-                      {k.hint}
-                    </dd>
-                  )}
-                </div>
-              ))}
-            </dl>
           )}
-        </Section>
 
-        {/* 2. Findings */}
-        {report.findings.length > 0 && (
-          <Section
-            icon={AlertTriangle}
-            title="Key findings"
-            aside={
-              <span className="text-[11px] text-foreground/45">
-                {active.length} reported · review each one
-              </span>
-            }
-          >
-            <ol className="space-y-3">
-              {visibleFindings.map((finding) => (
-                <FindingCard
-                  key={finding.id || finding.title}
-                  finding={finding}
-                  review={reviews[finding.id]}
-                  mark={marks[finding.id]}
-                  onReview={
-                    readOnly ? undefined : (decision, note) => review(finding, decision, note)
-                  }
-                />
-              ))}
-            </ol>
-            {!analyst && lower.length > 0 && primary.length > 0 && (
-              <button
-                onClick={() => setShowLower((v) => !v)}
-                className="text-xs font-medium text-[color:var(--paper)] hover:underline"
-              >
-                {showLower
-                  ? "Hide lower-priority findings"
-                  : `Show ${lower.length} lower-priority finding${lower.length === 1 ? "" : "s"}`}
-              </button>
-            )}
-            {dismissed.length > 0 && (
-              <Fold title={`Dismissed by you (${dismissed.length})`}>
-                <ol className="space-y-3">
-                  {dismissed.map((finding) => (
-                    <FindingCard
-                      key={finding.id}
-                      finding={finding}
-                      review={reviews[finding.id]}
-                      mark={marks[finding.id]}
-                      onReview={(decision, note) => review(finding, decision, note)}
-                    />
-                  ))}
-                </ol>
-              </Fold>
+          {/* 1. Bottom line + key figures */}
+          <Section glyph="report" title="Bottom line">
+            <p className="font-[family-name:var(--font-heading)] text-lg leading-snug tracking-tight text-foreground/90 md:text-xl">
+              {report.summary}
+            </p>
+            {report.key_figures && report.key_figures.length > 0 && (
+              <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                {report.key_figures.map((k) => (
+                  <div
+                    key={k.label}
+                    className="rounded-2xl border border-white/[0.07] bg-black/20 p-4"
+                  >
+                    <dt className="text-[10px] font-semibold tracking-widest text-foreground/45">
+                      {k.label.toUpperCase()}
+                    </dt>
+                    <dd className="mt-1.5 font-[family-name:var(--font-heading)] text-2xl font-semibold tracking-tight md:text-3xl">
+                      {k.value}
+                    </dd>
+                    {k.hint && (
+                      <dd className="mt-0.5 truncate text-[11px] text-foreground/50" title={k.hint}>
+                        {k.hint}
+                      </dd>
+                    )}
+                  </div>
+                ))}
+              </dl>
             )}
           </Section>
-        )}
 
-        {/* 3. Hypotheses */}
-        {report.hypotheses && report.hypotheses.length > 0 && (
-          <Section icon={Lightbulb} title="Hypotheses tested">
-            <div className="grid gap-3 md:grid-cols-2">
-              {report.hypotheses.map((h) => {
-                const v = VERDICT[h.verdict] ?? VERDICT.inconclusive;
-                const Icon = v.icon;
-                return (
-                  <div key={h.id} className="rounded-xl border border-white/5 bg-white/[0.02] p-4">
-                    <div className="flex items-start gap-2">
-                      <span className="font-mono text-[11px] text-[color:var(--paper)]">
-                        {h.id}
-                      </span>
-                      <p className="flex-1 text-sm font-medium leading-snug">{h.statement}</p>
+          {/* 2. Findings */}
+          {report.findings.length > 0 && (
+            <Section
+              glyph="stamp"
+              title="Key findings"
+              aside={
+                <span className="text-[11px] text-foreground/45">
+                  {active.length} reported · review each one
+                </span>
+              }
+            >
+              <ol className="space-y-3">
+                {visibleFindings.map((finding) => (
+                  <FindingCard
+                    key={finding.id || finding.title}
+                    finding={finding}
+                    review={reviews[finding.id]}
+                    mark={marks[finding.id]}
+                    onReview={
+                      readOnly ? undefined : (decision, note) => review(finding, decision, note)
+                    }
+                  />
+                ))}
+              </ol>
+              {!analyst && lower.length > 0 && primary.length > 0 && (
+                <button
+                  onClick={() => setShowLower((v) => !v)}
+                  className="text-xs font-medium text-[color:var(--uv)] hover:underline"
+                >
+                  {showLower
+                    ? "Hide lower-priority findings"
+                    : `Show ${lower.length} lower-priority finding${lower.length === 1 ? "" : "s"}`}
+                </button>
+              )}
+              {dismissed.length > 0 && (
+                <Fold title={`Dismissed by you (${dismissed.length})`}>
+                  <ol className="space-y-3">
+                    {dismissed.map((finding) => (
+                      <FindingCard
+                        key={finding.id}
+                        finding={finding}
+                        review={reviews[finding.id]}
+                        mark={marks[finding.id]}
+                        onReview={(decision, note) => review(finding, decision, note)}
+                      />
+                    ))}
+                  </ol>
+                </Fold>
+              )}
+            </Section>
+          )}
+
+          {/* 3. Hypotheses */}
+          {report.hypotheses && report.hypotheses.length > 0 && (
+            <Section glyph="planner" title="Hypotheses tested">
+              <div className="grid gap-3 md:grid-cols-2">
+                {report.hypotheses.map((h) => {
+                  const v = VERDICT[h.verdict] ?? VERDICT.inconclusive;
+                  const Icon = v.icon;
+                  return (
+                    <div
+                      key={h.id}
+                      className="rounded-xl border border-white/5 bg-white/[0.02] p-4"
+                    >
+                      <div className="flex items-start gap-2">
+                        <span className="font-mono text-[11px] text-[color:var(--uv)]">{h.id}</span>
+                        <p className="flex-1 text-sm font-medium leading-snug">{h.statement}</p>
+                      </div>
+                      <div className="mt-2 flex items-center gap-2">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold tracking-wider ${v.tone}`}
+                        >
+                          <Icon className="h-3 w-3" /> {v.label.toUpperCase()}
+                        </span>
+                        {h.verdict !== "inconclusive" && (
+                          <span className="text-[11px] text-foreground/50">
+                            {h.confidence} confidence
+                          </span>
+                        )}
+                      </div>
+                      {(h.summary || h.note) && (
+                        <p className="mt-2 text-sm text-foreground/75">{h.summary || h.note}</p>
+                      )}
+                      {h.citations.length > 0 && (
+                        <ul className="mt-2 space-y-1">
+                          {h.citations.slice(0, analyst ? 6 : 2).map((c, i) => (
+                            <li key={i} className="flex gap-1.5 text-xs text-foreground/65">
+                              <RefChip id={c.ref} quote={c.text} />
+                              <span className="italic">“{c.text}”</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
                     </div>
-                    <div className="mt-2 flex items-center gap-2">
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold tracking-wider ${v.tone}`}
-                      >
-                        <Icon className="h-3 w-3" /> {v.label.toUpperCase()}
-                      </span>
-                      {h.verdict !== "inconclusive" && (
-                        <span className="text-[11px] text-foreground/50">
-                          {h.confidence} confidence
+                  );
+                })}
+              </div>
+            </Section>
+          )}
+
+          {/* 4. People */}
+          {report.people.length > 0 && (
+            <Section glyph="subject" title="People of interest">
+              <div className="grid gap-3 md:grid-cols-2">
+                {(people.length ? people : report.people.slice(0, 4)).map((person) => (
+                  <div
+                    key={person.name}
+                    className="rounded-xl border border-white/5 bg-white/[0.02] p-4"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold">{person.name}</span>
+                      {person.involvement && (
+                        <span
+                          className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold tracking-wider ${
+                            person.involvement === "High"
+                              ? SEVERITY.high.pill
+                              : person.involvement === "Medium"
+                                ? SEVERITY.medium.pill
+                                : SEVERITY.low.pill
+                          }`}
+                        >
+                          {person.involvement.toUpperCase()}
                         </span>
                       )}
                     </div>
-                    {(h.summary || h.note) && (
-                      <p className="mt-2 text-sm text-foreground/75">{h.summary || h.note}</p>
+                    {person.role && (
+                      <div className="mt-0.5 text-xs text-muted-foreground">{person.role}</div>
                     )}
-                    {h.citations.length > 0 && (
-                      <ul className="mt-2 space-y-1">
-                        {h.citations.slice(0, analyst ? 6 : 2).map((c, i) => (
-                          <li key={i} className="flex gap-1.5 text-xs text-foreground/65">
-                            <RefChip id={c.ref} quote={c.text} />
-                            <span className="italic">“{c.text}”</span>
-                          </li>
-                        ))}
-                      </ul>
+                    <p className="mt-2 text-sm leading-relaxed text-foreground/80">{person.note}</p>
+                    {person.identity_note && (
+                      <p className="mt-1 text-xs text-orange-300/80">{person.identity_note}</p>
+                    )}
+                    {analyst && person.involvement_basis && (
+                      <p className="mt-1 text-xs text-foreground/50">{person.involvement_basis}</p>
+                    )}
+                    {person.refs.length > 0 && (
+                      <div className="mt-2">
+                        <RefList refs={person.refs.slice(0, 8)} />
+                      </div>
                     )}
                   </div>
-                );
-              })}
-            </div>
-          </Section>
-        )}
+                ))}
+              </div>
+              {others.length > 0 && people.length > 0 && (
+                <p className="text-xs text-foreground/50">
+                  Also mentioned:{" "}
+                  {others
+                    .slice(0, 12)
+                    .map((p) => p.name)
+                    .join(", ")}
+                  {others.length > 12 ? ` and ${others.length - 12} more` : ""}.
+                </p>
+              )}
+            </Section>
+          )}
 
-        {/* 4. People */}
-        {report.people.length > 0 && (
-          <Section icon={Users} title="People of interest">
-            <div className="grid gap-3 md:grid-cols-2">
-              {(people.length ? people : report.people.slice(0, 4)).map((person) => (
-                <div
-                  key={person.name}
-                  className="rounded-xl border border-white/5 bg-white/[0.02] p-4"
-                >
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold">{person.name}</span>
-                    {person.involvement && (
-                      <span
-                        className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold tracking-wider ${
-                          person.involvement === "High"
-                            ? SEVERITY.high.pill
-                            : person.involvement === "Medium"
-                              ? SEVERITY.medium.pill
-                              : SEVERITY.low.pill
-                        }`}
-                      >
-                        {person.involvement.toUpperCase()}
-                      </span>
-                    )}
-                  </div>
-                  {person.role && (
-                    <div className="mt-0.5 text-xs text-muted-foreground">{person.role}</div>
-                  )}
-                  <p className="mt-2 text-sm leading-relaxed text-foreground/80">{person.note}</p>
-                  {person.identity_note && (
-                    <p className="mt-1 text-xs text-orange-300/80">{person.identity_note}</p>
-                  )}
-                  {analyst && person.involvement_basis && (
-                    <p className="mt-1 text-xs text-foreground/50">{person.involvement_basis}</p>
-                  )}
-                  {person.refs.length > 0 && (
-                    <div className="mt-2">
-                      <RefList refs={person.refs.slice(0, 8)} />
+          {/* 5. Timeline */}
+          {report.timeline.length > 0 && (
+            <Section glyph="timeline" title={fullTimeline ? "Full timeline" : "Key events"}>
+              <ActivityStrip
+                events={report.all_events.length ? report.all_events : report.timeline}
+                keyEvents={report.timeline}
+              />
+              <div className="space-y-4">
+                {groupByDate(shownEvents).map((group) => (
+                  <div key={group.date} className="grid gap-2 sm:grid-cols-[120px_1fr]">
+                    <div className="font-mono text-[11px] tracking-widest text-[color:var(--uv)] sm:pt-0.5">
+                      {group.date}
                     </div>
-                  )}
-                </div>
-              ))}
-            </div>
-            {others.length > 0 && people.length > 0 && (
-              <p className="text-xs text-foreground/50">
-                Also mentioned:{" "}
-                {others
-                  .slice(0, 12)
-                  .map((p) => p.name)
-                  .join(", ")}
-                {others.length > 12 ? ` and ${others.length - 12} more` : ""}.
-              </p>
-            )}
-          </Section>
-        )}
-
-        {/* 5. Timeline */}
-        {report.timeline.length > 0 && (
-          <Section icon={Clock} title={fullTimeline ? "Full timeline" : "Key events"}>
-            <ActivityStrip
-              events={report.all_events.length ? report.all_events : report.timeline}
-              keyEvents={report.timeline}
-            />
-            <div className="space-y-4">
-              {groupByDate(shownEvents).map((group) => (
-                <div key={group.date} className="grid gap-2 sm:grid-cols-[120px_1fr]">
-                  <div className="font-mono text-[11px] tracking-widest text-[color:var(--paper)] sm:pt-0.5">
-                    {group.date}
+                    <ul className="space-y-2 border-l border-[color:var(--signal)]/30 pl-4">
+                      {group.events.map((event, i) => (
+                        <li key={i} className="text-sm leading-relaxed">
+                          {event.time && (
+                            <span
+                              className="mr-2 font-mono text-[11px] text-foreground/55"
+                              title={event.original ? `Recorded as ${event.original}` : undefined}
+                            >
+                              {event.time}
+                            </span>
+                          )}
+                          <span className="text-foreground/90">{event.event}</span>{" "}
+                          <RefList refs={event.refs} />
+                        </li>
+                      ))}
+                    </ul>
                   </div>
-                  <ul className="space-y-2 border-l border-[color:var(--signal)]/30 pl-4">
-                    {group.events.map((event, i) => (
-                      <li key={i} className="text-sm leading-relaxed">
-                        {event.time && (
-                          <span
-                            className="mr-2 font-mono text-[11px] text-foreground/55"
-                            title={event.original ? `Recorded as ${event.original}` : undefined}
-                          >
-                            {event.time}
-                          </span>
-                        )}
-                        <span className="text-foreground/90">{event.event}</span>{" "}
-                        <RefList refs={event.refs} />
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
+                ))}
+              </div>
+              {analyst && report.all_events.length > report.timeline.length && (
+                <button
+                  onClick={() => setFullTimeline((v) => !v)}
+                  className="text-xs font-medium text-[color:var(--uv)] hover:underline"
+                >
+                  {fullTimeline
+                    ? "Show key events only"
+                    : `Show all ${report.all_events.length} events`}
+                </button>
+              )}
+              {!analyst && events.length > 12 && (
+                <button
+                  onClick={() => setMode("analyst")}
+                  className="text-xs font-medium text-[color:var(--uv)] hover:underline"
+                >
+                  See all {events.length} key events in the analyst view
+                </button>
+              )}
+            </Section>
+          )}
+
+          {/* 6. Case map (analyst) */}
+          {analyst && report.people.length > 1 && (
+            <Section glyph="linker" title="Case map">
+              <CaseMap people={report.people} connections={report.connections} />
+            </Section>
+          )}
+
+          {/* 7. Actions and questions */}
+          {(actions.length > 0 || report.open_questions.length > 0) && (
+            <div className="grid gap-5 md:grid-cols-2">
+              {actions.length > 0 && (
+                <Section glyph="validator" title="Recommended actions">
+                  <Bullets items={actions} ordered />
+                </Section>
+              )}
+              {report.open_questions.length > 0 && (
+                <Section glyph="quote" title="Open questions">
+                  <Bullets items={report.open_questions} />
+                </Section>
+              )}
             </div>
-            {analyst && report.all_events.length > report.timeline.length && (
-              <button
-                onClick={() => setFullTimeline((v) => !v)}
-                className="text-xs font-medium text-[color:var(--paper)] hover:underline"
-              >
-                {fullTimeline
-                  ? "Show key events only"
-                  : `Show all ${report.all_events.length} events`}
-              </button>
-            )}
-            {!analyst && events.length > 12 && (
+          )}
+
+          {/* Appendix (analyst) */}
+          {analyst ? (
+            <Section glyph="dossier" title="Appendix">
+              <div className="space-y-2">
+                {Object.values(report.executive_summary).some((v) => v.length) && (
+                  <Fold title="What the records establish, suggest and leave open">
+                    <div className="grid gap-3 md:grid-cols-2">
+                      {(
+                        [
+                          ["establishes", "Established by the records"],
+                          ["suggests", "Suggested — needs review"],
+                          ["uncertain", "Uncertain"],
+                          ["verify_next", "Verify next"],
+                        ] as const
+                      ).map(([key, label]) =>
+                        report.executive_summary[key].length ? (
+                          <div key={key}>
+                            <div className="mb-1 text-[10px] font-semibold tracking-widest text-foreground/45">
+                              {label.toUpperCase()}
+                            </div>
+                            <Bullets items={report.executive_summary[key]} />
+                          </div>
+                        ) : null,
+                      )}
+                    </div>
+                  </Fold>
+                )}
+                {report.scope.length > 0 && (
+                  <Fold title="Scope">
+                    <Bullets items={report.scope} />
+                  </Fold>
+                )}
+                {report.reconciliation.length > 0 && (
+                  <Fold title="Checks performed">
+                    <ul className="divide-y divide-white/5 text-sm">
+                      {report.reconciliation.map((row, i) => (
+                        <li key={i} className="grid gap-1 py-2 sm:grid-cols-[200px_1fr]">
+                          <span className="text-xs font-medium text-foreground/55">
+                            {row.check}
+                          </span>
+                          <span className="text-foreground/85">
+                            {row.result} <RefList refs={row.refs} />
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </Fold>
+                )}
+                {report.connections.length > 0 && (
+                  <Fold title={`How the evidence connects (${report.connections.length})`}>
+                    <ul className="space-y-2 text-sm">
+                      {report.connections.map((link, i) => (
+                        <li key={i} className="rounded-lg bg-black/20 p-2.5">
+                          <div className="flex flex-wrap items-center gap-2 text-foreground/80">
+                            <RefChip id={link.a} withName />{" "}
+                            <span className="text-foreground/40">↔</span>{" "}
+                            <RefChip id={link.b} withName />
+                          </div>
+                          <p className="mt-1 text-xs text-muted-foreground">{link.reason}</p>
+                        </li>
+                      ))}
+                    </ul>
+                  </Fold>
+                )}
+                {report.evidence.length > 0 && (
+                  <Fold title={`Evidence analysed (${report.evidence.length})`}>
+                    <ul className="divide-y divide-white/5 text-sm">
+                      {report.evidence.map((item) => (
+                        <li
+                          key={item.id}
+                          className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2"
+                        >
+                          <RefChip id={item.id} />
+                          <span className="text-foreground/90">{item.name}</span>
+                          <span className="text-xs text-muted-foreground">{item.description}</span>
+                          {item.sha256 && (
+                            <span
+                              className="inline-flex items-center gap-1 font-mono text-[10px] text-foreground/40"
+                              title={item.sha256}
+                            >
+                              <Fingerprint className="h-3 w-3" /> {item.sha256.slice(0, 16)}…
+                            </span>
+                          )}
+                          {item.notes.length > 0 && (
+                            <span className="w-full text-xs text-orange-300/75">
+                              {item.notes.join(" ")}
+                            </span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </Fold>
+                )}
+                {(report.methodology.length > 0 || report.limitations.length > 0) && (
+                  <Fold title="Method and limitations">
+                    <Bullets items={[...report.methodology, ...report.limitations]} />
+                  </Fold>
+                )}
+                {report.criteria && report.criteria.length > 0 && (
+                  <Fold title="How findings are graded">
+                    <Bullets items={report.criteria} />
+                  </Fold>
+                )}
+                {!readOnly && (
+                  <Fold title="Review history">
+                    <ActivityLog
+                      caseId={investigationId}
+                      refreshKey={JSON.stringify(reviews)}
+                      only={["review"]}
+                      title="Who reviewed which finding"
+                      empty="No finding has been reviewed yet."
+                    />
+                  </Fold>
+                )}
+                {report.withheld.length > 0 && (
+                  <Fold title={`Reviewed but not reported (${report.withheld.length})`}>
+                    <p className="mb-2 text-xs text-foreground/55">
+                      Possible issues the validator checked and held back because the evidence did
+                      not fully support them.
+                    </p>
+                    <Bullets
+                      items={report.withheld.map(
+                        (w) => `${w.id} ${w.title} — ${w.reasons.join("; ")}`,
+                      )}
+                    />
+                  </Fold>
+                )}
+              </div>
+            </Section>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-white/5 bg-white/[0.02] px-4 py-3 text-xs text-foreground/55">
+              <FileText className="h-3.5 w-3.5" />
+              {report.limitations.length > 0
+                ? `${report.limitations.length} limitation${report.limitations.length === 1 ? "" : "s"}, the evidence fingerprints and the method are in the analyst view.`
+                : "The evidence fingerprints, checks performed and method are in the analyst view."}
               <button
                 onClick={() => setMode("analyst")}
-                className="text-xs font-medium text-[color:var(--paper)] hover:underline"
+                className="ml-auto font-medium text-[color:var(--uv)] hover:underline"
               >
-                See all {events.length} key events in the analyst view
+                Open analyst view
               </button>
-            )}
-          </Section>
-        )}
-
-        {/* 6. Case map (analyst) */}
-        {analyst && report.people.length > 1 && (
-          <Section icon={Network} title="Case map">
-            <CaseMap people={report.people} connections={report.connections} />
-          </Section>
-        )}
-
-        {/* 7. Actions and questions */}
-        {(actions.length > 0 || report.open_questions.length > 0) && (
-          <div className="grid gap-8 md:grid-cols-2">
-            {actions.length > 0 && (
-              <Section icon={ListChecks} title="Recommended actions">
-                <Bullets items={actions} ordered />
-              </Section>
-            )}
-            {report.open_questions.length > 0 && (
-              <Section icon={HelpCircle} title="Open questions">
-                <Bullets items={report.open_questions} />
-              </Section>
-            )}
-          </div>
-        )}
-
-        {/* Appendix (analyst) */}
-        {analyst ? (
-          <Section icon={BookOpen} title="Appendix">
-            <div className="space-y-2">
-              {Object.values(report.executive_summary).some((v) => v.length) && (
-                <Fold title="What the records establish, suggest and leave open">
-                  <div className="grid gap-3 md:grid-cols-2">
-                    {(
-                      [
-                        ["establishes", "Established by the records"],
-                        ["suggests", "Suggested — needs review"],
-                        ["uncertain", "Uncertain"],
-                        ["verify_next", "Verify next"],
-                      ] as const
-                    ).map(([key, label]) =>
-                      report.executive_summary[key].length ? (
-                        <div key={key}>
-                          <div className="mb-1 text-[10px] font-semibold tracking-widest text-foreground/45">
-                            {label.toUpperCase()}
-                          </div>
-                          <Bullets items={report.executive_summary[key]} />
-                        </div>
-                      ) : null,
-                    )}
-                  </div>
-                </Fold>
-              )}
-              {report.scope.length > 0 && (
-                <Fold title="Scope">
-                  <Bullets items={report.scope} />
-                </Fold>
-              )}
-              {report.reconciliation.length > 0 && (
-                <Fold title="Checks performed">
-                  <ul className="divide-y divide-white/5 text-sm">
-                    {report.reconciliation.map((row, i) => (
-                      <li key={i} className="grid gap-1 py-2 sm:grid-cols-[200px_1fr]">
-                        <span className="text-xs font-medium text-foreground/55">{row.check}</span>
-                        <span className="text-foreground/85">
-                          {row.result} <RefList refs={row.refs} />
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </Fold>
-              )}
-              {report.connections.length > 0 && (
-                <Fold title={`How the evidence connects (${report.connections.length})`}>
-                  <ul className="space-y-2 text-sm">
-                    {report.connections.map((link, i) => (
-                      <li key={i} className="rounded-lg bg-black/20 p-2.5">
-                        <div className="flex flex-wrap items-center gap-2 text-foreground/80">
-                          <RefChip id={link.a} withName />{" "}
-                          <span className="text-foreground/40">↔</span>{" "}
-                          <RefChip id={link.b} withName />
-                        </div>
-                        <p className="mt-1 text-xs text-muted-foreground">{link.reason}</p>
-                      </li>
-                    ))}
-                  </ul>
-                </Fold>
-              )}
-              {report.evidence.length > 0 && (
-                <Fold title={`Evidence analysed (${report.evidence.length})`}>
-                  <ul className="divide-y divide-white/5 text-sm">
-                    {report.evidence.map((item) => (
-                      <li
-                        key={item.id}
-                        className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2"
-                      >
-                        <RefChip id={item.id} />
-                        <span className="text-foreground/90">{item.name}</span>
-                        <span className="text-xs text-muted-foreground">{item.description}</span>
-                        {item.sha256 && (
-                          <span
-                            className="inline-flex items-center gap-1 font-mono text-[10px] text-foreground/40"
-                            title={item.sha256}
-                          >
-                            <Fingerprint className="h-3 w-3" /> {item.sha256.slice(0, 16)}…
-                          </span>
-                        )}
-                        {item.notes.length > 0 && (
-                          <span className="w-full text-xs text-orange-300/75">
-                            {item.notes.join(" ")}
-                          </span>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </Fold>
-              )}
-              {(report.methodology.length > 0 || report.limitations.length > 0) && (
-                <Fold title="Method and limitations">
-                  <Bullets items={[...report.methodology, ...report.limitations]} />
-                </Fold>
-              )}
-              {report.criteria && report.criteria.length > 0 && (
-                <Fold title="How findings are graded">
-                  <Bullets items={report.criteria} />
-                </Fold>
-              )}
-              {!readOnly && (
-                <Fold title="Review history">
-                  <ActivityLog
-                    caseId={investigationId}
-                    refreshKey={JSON.stringify(reviews)}
-                    only={["review"]}
-                    title="Who reviewed which finding"
-                    empty="No finding has been reviewed yet."
-                  />
-                </Fold>
-              )}
-              {report.withheld.length > 0 && (
-                <Fold title={`Reviewed but not reported (${report.withheld.length})`}>
-                  <p className="mb-2 text-xs text-foreground/55">
-                    Possible issues the validator checked and held back because the evidence did not
-                    fully support them.
-                  </p>
-                  <Bullets
-                    items={report.withheld.map(
-                      (w) => `${w.id} ${w.title} — ${w.reasons.join("; ")}`,
-                    )}
-                  />
-                </Fold>
-              )}
             </div>
-          </Section>
-        ) : (
-          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-white/5 bg-white/[0.02] px-4 py-3 text-xs text-foreground/55">
-            <FileText className="h-3.5 w-3.5" />
-            {report.limitations.length > 0
-              ? `${report.limitations.length} limitation${report.limitations.length === 1 ? "" : "s"}, the evidence fingerprints and the method are in the analyst view.`
-              : "The evidence fingerprints, checks performed and method are in the analyst view."}
-            <button
-              onClick={() => setMode("analyst")}
-              className="ml-auto font-medium text-[color:var(--paper)] hover:underline"
-            >
-              Open analyst view
-            </button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
     </motion.article>
   );

@@ -160,12 +160,12 @@ export const authApi = {
 
   me: () => request<UserResponse>("GET", "/auth/me"),
 
-  updateProfile: (data: {
-    name?: string;
-    email?: string;
-    current_password?: string;
-    new_password?: string;
-  }) => request<UserResponse>("PATCH", "/auth/me", data),
+  /** Only the fields sent change; null / "" clears date of birth, phone or role. */
+  updateProfile: (data: ProfileUpdate) => request<UserResponse>("PATCH", "/auth/me", data),
+
+  /** Resolves when `password` is the current one; rejects with "Current password is incorrect." */
+  verifyPassword: (password: string) =>
+    request<void>("POST", "/auth/me/verify-password", { password }),
 };
 
 // ── Investigations ─────────────────────────────────────────────────────────────
@@ -200,6 +200,9 @@ export const investigationsApi = {
   openSample: () => request<InvestigationResponse>("POST", "/investigations/sample"),
 
   activity: (id: string) => request<ActivityEntry[]>("GET", `/investigations/${id}/activity`),
+
+  /** Permanently delete the case's activity log. */
+  clearActivity: (id: string) => request<void>("DELETE", `/investigations/${id}/activity`),
 };
 
 // ── Usage ──────────────────────────────────────────────────────────────────────
@@ -400,10 +403,46 @@ export interface TokenResponse {
   email: string;
 }
 
+/** Who uses Verito — the profile's role dropdown (mirrors the backend's Role list). */
+export const USER_ROLES = [
+  "Fraud investigator",
+  "Forensic accountant",
+  "Internal auditor",
+  "Compliance officer",
+  "Risk analyst",
+  "Legal counsel",
+  "HR investigator",
+  "Law enforcement",
+  "Journalist or researcher",
+  "Student",
+  "Other",
+] as const;
+export type UserRole = (typeof USER_ROLES)[number];
+
 export interface UserResponse {
   user_id: string;
   name: string;
   email: string;
+  date_of_birth?: string | null; // YYYY-MM-DD
+  phone?: string | null;
+  /** ISO 3166 alpha-2 code of the phone number's country, e.g. "MY". */
+  phone_country?: string | null;
+  role?: UserRole | null;
+  /** False for an account made with Google sign-in that has not set a password yet. */
+  has_password?: boolean;
+  google_linked?: boolean;
+}
+
+export interface ProfileUpdate {
+  name?: string;
+  email?: string;
+  date_of_birth?: string | null;
+  phone?: string | null;
+  /** ISO 3166 alpha-2 code of the phone number's country, e.g. "MY". */
+  phone_country?: string | null;
+  role?: UserRole | null;
+  current_password?: string;
+  new_password?: string;
 }
 
 export interface InvestigationListItem {

@@ -40,7 +40,6 @@ function SharedReportPage() {
 
   return (
     <div className="relative min-h-[100svh]">
-      <div className="grid-bg pointer-events-none absolute inset-0" aria-hidden />
       <header className="relative flex flex-wrap items-center gap-3 border-b border-white/5 px-4 py-3 md:px-8">
         <Link to="/" aria-label="VERITO home">
           <VeritoWordmark size="sm" animate={false} />
@@ -65,7 +64,7 @@ function SharedReportPage() {
       <main className="relative mx-auto max-w-5xl px-4 py-6 md:px-8">
         {error ? (
           <div className="glass mx-auto mt-16 max-w-md rounded-2xl p-8 text-center">
-            <Link2Off className="mx-auto mb-3 h-6 w-6 text-[color:var(--paper)]" />
+            <Link2Off className="mx-auto mb-3 h-6 w-6 text-[color:var(--uv)]" />
             <div className="text-base font-semibold">This link no longer works</div>
             <p className="mt-1 text-sm text-muted-foreground">
               {error} Ask the person who shared it for a new link.

@@ -19,27 +19,27 @@ const rise = (delay: number) => ({
 export function Hero() {
   return (
     <section className="relative overflow-hidden px-4 pb-20 pt-28 md:px-6 md:pt-36 lg:pb-28">
-      <div className="grid-bg pointer-events-none absolute inset-0" aria-hidden />
       <div className="relative mx-auto grid max-w-6xl items-center gap-14 lg:grid-cols-[1.02fr_1fr] lg:gap-10">
         <div>
-          <motion.div
-            {...rise(0.05)}
-            className="inline-flex items-center gap-2.5 rounded-full border border-white/10 bg-white/[0.03] py-1.5 pl-2 pr-4 font-mono text-[10.5px] tracking-[0.22em] text-foreground/65"
-          >
-            <span className="relative flex h-2 w-2">
-              <span className="absolute inset-0 animate-ping rounded-full bg-[color:var(--thread-glow)] opacity-70" />
-              <span className="relative h-2 w-2 rounded-full bg-[color:var(--thread-glow)]" />
+          <motion.div {...rise(0.05)} className="flex items-center gap-4">
+            <span
+              className="stamp text-[11px] text-[color:var(--thread-glow)] mix-blend-normal"
+              style={{ ["--rot" as string]: "-5deg", animationDelay: "0.6s" }}
+            >
+              Case open
             </span>
-            CASE FILE Nº 0001<span className="hidden sm:inline">&nbsp;· AI INVESTIGATION DESK</span>
+            <span className="font-mono text-[11px] tracking-[0.14em] text-foreground/45">
+              File Nº 0417 <span className="text-foreground/25">/</span> Status: unsolved
+            </span>
           </motion.div>
 
           <motion.h1
             {...rise(0.15)}
-            className="headline mt-7 text-[clamp(3.4rem,9vw,7.2rem)] text-foreground"
+            className="headline mt-7 text-[clamp(3.3rem,8.4vw,6.6rem)] text-foreground"
           >
             Every clue,
             <br />
-            <em className="signal-text pr-2">connected.</em>
+            <em className="signal-text">connected.</em>
           </motion.h1>
 
           <motion.p
@@ -56,8 +56,8 @@ export function Hero() {
               Open a case
               <ArrowRight className="h-4 w-4 transition group-hover:translate-x-0.5" />
             </Link>
-            <a href="#method" className="btn-ghost">
-              See the method
+            <a href="#lineup" className="btn-ghost">
+              Meet the agents
             </a>
           </motion.div>
 
@@ -68,7 +68,9 @@ export function Hero() {
             {FACTS.map((f) => (
               <div key={f.label} className="px-4 first:pl-0">
                 <dt className="sr-only">{f.label}</dt>
-                <dd className="headline text-[28px] text-foreground md:text-[32px]">{f.value}</dd>
+                <dd className="headline whitespace-nowrap text-[24px] text-foreground md:text-[28px]">
+                  {f.value}
+                </dd>
                 <dd className="mt-1 text-[11.5px] leading-tight text-foreground/50">{f.label}</dd>
               </div>
             ))}

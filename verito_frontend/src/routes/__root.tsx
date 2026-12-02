@@ -11,6 +11,7 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportApplicationError } from "../lib/error-reporting";
+import { AgentField } from "../components/AgentField";
 
 /** A case-file sheet with a rubber stamp, shared by the 404 and error screens. */
 function CaseNotice({
@@ -46,7 +47,7 @@ function CaseNotice({
 }
 
 const darkButton =
-  "inline-flex items-center rounded-full bg-[oklch(0.17_0.014_258)] px-5 py-2.5 text-sm font-medium text-[color:var(--foreground)] transition hover:-translate-y-0.5";
+  "inline-flex items-center rounded-full bg-[oklch(0.17_0.01_var(--hue))] px-5 py-2.5 text-sm font-medium text-[color:var(--foreground)] transition hover:-translate-y-0.5";
 const outlineButton =
   "inline-flex items-center rounded-full border border-current/25 px-5 py-2.5 text-sm font-medium transition hover:bg-black/5";
 
@@ -97,7 +98,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   head: () => ({
     meta: [
       { charSet: "utf-8" },
-      { name: "theme-color", content: "#0c0e14" },
+      { name: "theme-color", content: "#0f0d0b" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "VERITO — AI Investigation Platform" },
       {
@@ -124,11 +125,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "stylesheet", href: appCss },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
-      { rel: "icon", href: "/verito.svg", type: "image/svg+xml" },
-      { rel: "alternate icon", href: "/detect.ico", type: "image/x-icon" },
+      { rel: "icon", href: "/detect.ico", type: "image/x-icon" },
       {
         rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Geist:wght@300..700&family=Geist+Mono:wght@400..600&family=Instrument+Serif:ital@0;1&family=Caveat:wght@500;600&display=swap",
+        href: "https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..700&family=Geist:wght@300..700&family=Geist+Mono:wght@400..600&family=Instrument+Serif:ital@0;1&family=Caveat:wght@500;600&display=swap",
       },
     ],
   }),
@@ -156,6 +156,7 @@ function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   return (
     <QueryClientProvider client={queryClient}>
+      <AgentField />
       <Outlet />
     </QueryClientProvider>
   );

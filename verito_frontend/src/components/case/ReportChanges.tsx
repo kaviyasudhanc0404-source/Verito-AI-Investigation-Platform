@@ -111,7 +111,7 @@ export function ReportChangesPanel({ changes }: { changes?: ReportChanges }) {
             <div className="space-y-1 text-xs text-foreground/65 md:col-span-2">
               {filesAdded.length > 0 && (
                 <p className="flex gap-1.5">
-                  <FilePlus2 className="h-3.5 w-3.5 shrink-0 text-emerald-300" /> Added:{" "}
+                  <FilePlus2 className="h-3.5 w-3.5 shrink-0 text-[color:var(--clear)]" /> Added:{" "}
                   {filesAdded.join(", ")}
                 </p>
               )}

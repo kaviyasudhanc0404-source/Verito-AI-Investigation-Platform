@@ -31,6 +31,12 @@ async def record(investigation_id: str, who: str, action: str, text: str) -> Non
         logger.exception("Could not record activity for %s", investigation_id)
 
 
+async def clear(investigation_id: str) -> int:
+    """Permanently delete the case's activity log (the only place it is stored); returns how many entries."""
+    result = await collections.activity().delete_many({"investigation_id": investigation_id})
+    return result.deleted_count
+
+
 async def recent(investigation_id: str, limit: int = 200) -> list[dict]:
     rows = await collections.activity().find(
         {"investigation_id": investigation_id}, sort=[("at", -1)], limit=limit).to_list(length=None)

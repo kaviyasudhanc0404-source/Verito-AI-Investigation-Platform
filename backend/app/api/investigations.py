@@ -5,6 +5,7 @@ Investigation CRUD, the sample case, the activity log, the run controls and the 
 
   POST /investigations/sample              open the one-click sample case (copied on first use)
   GET  /investigations/{id}/activity       who did what to the case, newest first
+  DELETE /investigations/{id}/activity     permanently clear that log
   POST /investigations/{id}/run            start the agents (case must have evidence; counts
                                            towards the user's daily run allowance)
   POST /investigations/{id}/run/resume     resume a stalled / failed / cancelled run
@@ -81,10 +82,12 @@ async def create_investigation(
     body: CreateInvestigationRequest,
     current_user: dict = Depends(get_current_user),
 ) -> InvestigationResponse:
+    title = body.title.strip()
     inv = await investigation_service.create_investigation(
         user_id=current_user["_id"],
-        title=body.title.strip() or pipeline.UNTITLED,
+        title=title or pipeline.provisional_title(body.prompt),
         prompt=body.prompt,
+        title_auto=not title,
     )
     await activity.record(inv["_id"], activity.actor(current_user), "create", "Created the case.")
     return await _full_response(inv)
@@ -105,6 +108,12 @@ async def get_investigation(inv: dict = Depends(get_owned_investigation)) -> Inv
 @router.get("/{investigation_id}/activity")
 async def get_activity(inv: dict = Depends(get_owned_investigation)) -> list[dict]:
     return await activity.recent(inv["_id"])
+
+
+@router.delete("/{investigation_id}/activity", status_code=204)
+async def clear_activity(inv: dict = Depends(get_owned_investigation)) -> None:
+    """Permanently delete the case's activity log. Nothing is recorded about the clearing itself."""
+    await activity.clear(inv["_id"])
 
 
 @router.patch("/{investigation_id}", response_model=InvestigationListItem)

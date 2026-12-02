@@ -1,100 +1,123 @@
+import { Link } from "@tanstack/react-router";
 import { motion } from "framer-motion";
 import { useId } from "react";
 
 /**
- * The VERITO mark: a lens with two red threads pinned into a "V" — separate clues
- * converging on one point of truth.
+ * The VERITO mark: a detective's fedora resting on a magnifying lens, with the "V"
+ * showing through the glass. Parchment hat, red band, brass rim over UV glass, red "V".
  */
 export function VeritoMark({ className = "h-8 w-8", animate = false }) {
   const id = useId();
-  const draw = (delay: number) =>
-    animate
-      ? {
-          initial: { pathLength: 0 },
-          animate: { pathLength: 1 },
-          transition: { delay, duration: 0.9, ease: [0.6, 0, 0.2, 1] as const },
-        }
-      : {};
-  const pop = (delay: number) =>
-    animate
-      ? {
-          initial: { scale: 0 },
-          animate: { scale: 1 },
-          transition: { delay, type: "spring" as const, stiffness: 400, damping: 14 },
-        }
-      : {};
-
   return (
     <svg viewBox="0 0 40 40" className={className} aria-hidden>
       <defs>
-        <linearGradient id={`${id}-ring`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="oklch(0.94 0.08 88)" />
-          <stop offset="1" stopColor="oklch(0.7 0.13 70)" />
+        <linearGradient id={`${id}-hat`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="oklch(0.96 0.02 88)" />
+          <stop offset="1" stopColor="oklch(0.8 0.03 80)" />
         </linearGradient>
-        <radialGradient id={`${id}-glass`} cx=".35" cy=".3" r=".8">
-          <stop offset="0" stopColor="oklch(0.8 0.13 76 / 0.22)" />
-          <stop offset="1" stopColor="oklch(0.8 0.13 76 / 0)" />
+        <linearGradient id={`${id}-lens`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="oklch(0.9 0.09 75)" />
+          <stop offset="1" stopColor="oklch(0.6 0.11 50)" />
+        </linearGradient>
+        <radialGradient id={`${id}-glass`} cx=".4" cy=".35" r=".75">
+          <stop offset="0" stopColor="color-mix(in oklch, var(--uv) 38%, transparent)" />
+          <stop offset="1" stopColor="color-mix(in oklch, var(--uv) 5%, transparent)" />
         </radialGradient>
+        <clipPath id={`${id}-clip`}>
+          <circle cx="19" cy="23.5" r="7.2" />
+        </clipPath>
       </defs>
-      <circle cx="20" cy="20" r="17" fill={`url(#${id}-glass)`} />
-      <motion.circle
-        cx="20"
-        cy="20"
-        r="17"
-        fill="none"
-        stroke={`url(#${id}-ring)`}
-        strokeWidth="2"
-        {...draw(0)}
-      />
-      <motion.path
-        d="M10.5 12.5 Q15 21 20 28"
-        fill="none"
-        stroke="var(--thread-glow)"
-        strokeWidth="1.8"
+
+      {/* handle */}
+      <path
+        d="M24.4 29 L32.5 37"
+        stroke={`url(#${id}-hat)`}
+        strokeWidth="3.4"
         strokeLinecap="round"
-        {...draw(0.35)}
       />
-      <motion.path
-        d="M29.5 12.5 Q25 21 20 28"
+      {/* lens */}
+      <circle cx="19" cy="23.5" r="7.2" fill={`url(#${id}-glass)`} />
+      <circle cx="19" cy="23.5" r="7.2" fill="none" stroke={`url(#${id}-lens)`} strokeWidth="2.4" />
+      <path
+        d="M15.6 20.6 L19 26.6 L22.4 20.6"
         fill="none"
-        stroke="var(--thread-glow)"
-        strokeWidth="1.8"
+        stroke="var(--signal-glow)"
+        strokeWidth="1.9"
         strokeLinecap="round"
-        {...draw(0.5)}
+        strokeLinejoin="round"
       />
-      <motion.circle cx="10.5" cy="12.5" r="2.4" fill="oklch(0.88 0.1 84)" {...pop(0.25)} />
-      <motion.circle cx="29.5" cy="12.5" r="2.4" fill="oklch(0.88 0.1 84)" {...pop(0.4)} />
-      <motion.circle cx="20" cy="28" r="3" fill="var(--thread-glow)" {...pop(1.1)} />
-      <circle cx="19" cy="27" r=".9" fill="white" opacity=".6" />
+      {/* glint */}
+      <g clipPath={`url(#${id}-clip)`}>
+        <motion.rect
+          x={animate ? -4 : 11}
+          y="12"
+          width="3"
+          height="24"
+          fill="white"
+          opacity=".35"
+          transform="rotate(25 19 23.5)"
+          animate={animate ? { attrX: [-4, 34] } : undefined}
+          transition={
+            animate
+              ? { duration: 1.6, repeat: Infinity, repeatDelay: 3.2, ease: "easeInOut" }
+              : undefined
+          }
+        />
+      </g>
+      {/* fedora */}
+      <path
+        d="M9 14.2 C9 7.4 12.2 4.6 15.4 5.4 C17 5.8 17.8 7.1 19 7.1 C20.2 7.1 21 5.8 22.6 5.4 C25.8 4.6 29 7.4 29 14.2 Z"
+        fill={`url(#${id}-hat)`}
+      />
+      <path d="M9.3 11.6 H28.7 V13.9 H9.3 Z" fill="var(--thread-glow)" />
+      <path d="M3 15.6 C9 13.2 29 13.2 35 15.6 C29 16.9 9 16.9 3 15.6 Z" fill={`url(#${id}-hat)`} />
     </svg>
   );
 }
 
 const SIZES = {
-  sm: { mark: "h-7 w-7", text: "text-[26px]" },
-  md: { mark: "h-10 w-10", text: "text-4xl" },
-  lg: { mark: "h-14 w-14", text: "text-6xl" },
+  sm: { mark: "h-8 w-8", text: "text-[15px]" },
+  md: { mark: "h-11 w-11", text: "text-xl" },
+  lg: { mark: "h-14 w-14", text: "text-3xl" },
 } as const;
 
 export function VeritoWordmark({
   size = "sm",
   animate = false,
+  showText = true,
 }: {
   size?: keyof typeof SIZES;
   animate?: boolean;
+  showText?: boolean;
 }) {
   const s = SIZES[size];
   return (
     <span className="inline-flex items-center gap-2.5" aria-label="Verito">
       <VeritoMark className={s.mark} animate={animate} />
-      <motion.span
-        initial={animate ? { opacity: 0, x: -6 } : false}
-        animate={{ opacity: 1, x: 0 }}
-        transition={{ delay: 0.3, duration: 0.6 }}
-        className={`headline ${s.text} leading-none text-foreground`}
-      >
-        verito<span className="text-[color:var(--thread-glow)]">.</span>
-      </motion.span>
+      {showText && (
+        <span
+          className={`font-[family-name:var(--font-heading)] ${s.text} font-semibold leading-none tracking-[0.32em] text-foreground`}
+        >
+          VERITO
+        </span>
+      )}
     </span>
+  );
+}
+
+/** The brand, linked to the home page — use wherever the logo appears. */
+export function HomeLogo({
+  showText = true,
+  animate = false,
+  className = "",
+}: {
+  showText?: boolean;
+  animate?: boolean;
+  className?: string;
+}) {
+  return (
+    <Link to="/" aria-label="Verito — home" className={`inline-flex shrink-0 ${className}`}>
+      {showText ? <VeritoWordmark animate={animate} /> : <VeritoMark animate={animate} />}
+    </Link>
   );
 }

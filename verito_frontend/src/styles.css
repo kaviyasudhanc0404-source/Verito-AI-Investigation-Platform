@@ -5,9 +5,12 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * VERITO — "Noir Casefile"
- * Ink-blue night • brass desk-lamp light (primary) • red evidence thread
- * cream case paper • forensic cyan for cleared work
+ * VERITO — "Noir case file"
+ * Warm ink black (a whisper of tobacco, never a colour of its own) • parchment paper •
+ * evidence red, the lead accent and the thread that connects • forensic UV cyan for
+ * "the AI is working" • case-file copper for tags and numbers • sage for "cleared" •
+ * a colour-coded folder tab per agent (AGENTS[].tone).
+ * Every tinted surface reads --hue, so the ink can be re-tuned in one place.
  */
 
 @theme inline {
@@ -38,13 +41,8 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
-  --color-signal: var(--signal);
-  --color-thread: var(--thread);
-  --color-paper: var(--paper);
-  --color-uv: var(--uv);
-  --color-ink: var(--background);
-
   --font-display: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-heading: "Bricolage Grotesque", "Geist", ui-sans-serif, sans-serif;
   --font-serif: "Instrument Serif", ui-serif, Georgia, serif;
   --font-mono: "Geist Mono", ui-monospace, monospace;
   --font-hand: "Caveat", "Segoe Print", cursive;
@@ -53,42 +51,45 @@
 :root {
   --radius: 0.75rem;
 
-  /* Ink — blue-black night */
-  --background: oklch(0.145 0.014 258);
-  --foreground: oklch(0.95 0.008 85);
-  --card: oklch(0.18 0.014 258);
+  /* Ink */
+  --hue: 55;
+  --background: oklch(0.14 0.006 var(--hue));
+  --foreground: oklch(0.955 0.012 85);
+  --card: oklch(0.18 0.008 var(--hue));
   --card-foreground: var(--foreground);
-  --popover: oklch(0.17 0.014 258);
+  --popover: oklch(0.17 0.008 var(--hue));
   --popover-foreground: var(--foreground);
 
-  /* Brass lamp light — the primary accent */
-  --signal: oklch(0.8 0.13 76);
-  --signal-glow: oklch(0.86 0.12 82);
-  --on-signal: oklch(0.2 0.03 60);
+  /* Evidence red — the lead accent: live, focus, the thread */
+  --signal: oklch(0.69 0.175 33);
+  --signal-glow: oklch(0.77 0.14 42);
+  --on-signal: oklch(0.17 0.02 40);
   --primary: var(--signal);
   --primary-foreground: var(--on-signal);
 
-  /* Red evidence thread — connections, high severity */
-  --thread: oklch(0.6 0.2 27);
-  --thread-glow: oklch(0.7 0.19 27);
-
-  /* Case paper, forensic cyan */
-  --paper: oklch(0.9 0.07 90);
+  /* Forensic UV — scanning, analysis, waiting on you */
+  --uv: oklch(0.82 0.1 205);
+  /* Case-file copper — numbers, tags */
+  --brass: oklch(0.78 0.11 62);
+  /* Cleared / verified */
+  --clear: oklch(0.8 0.12 150);
+  /* Red evidence thread (darker than the accent, so the two never blur) */
+  --thread: oklch(0.6 0.21 25);
+  --thread-glow: oklch(0.68 0.2 27);
   --paper-ink: oklch(0.24 0.02 60);
-  --uv: oklch(0.8 0.1 205);
 
-  --secondary: oklch(0.23 0.014 258);
+  --secondary: oklch(0.22 0.008 var(--hue));
   --secondary-foreground: var(--foreground);
-  --muted: oklch(0.21 0.014 258);
-  --muted-foreground: oklch(0.7 0.018 258);
-  --accent: oklch(0.26 0.016 258);
+  --muted: oklch(0.2 0.008 var(--hue));
+  --muted-foreground: oklch(0.72 0.012 70);
+  --accent: oklch(0.25 0.01 var(--hue));
   --accent-foreground: var(--foreground);
   --destructive: var(--thread);
   --destructive-foreground: oklch(0.98 0 0);
 
-  --border: oklch(1 0 0 / 0.07);
+  --border: oklch(1 0 0 / 0.08);
   --input: oklch(1 0 0 / 0.12);
-  --ring: oklch(0.8 0.13 76 / 0.55);
+  --ring: color-mix(in oklch, var(--signal) 55%, transparent);
 
   --grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.9 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
 }
@@ -101,36 +102,26 @@
   * {
     border-color: var(--color-border);
   }
-  html {
+  html,
+  body {
     background: var(--background);
   }
   body {
     min-height: 100svh;
-    background:
-      radial-gradient(900px 620px at 88% -8%, oklch(0.8 0.13 76 / 0.13), transparent 62%),
-      radial-gradient(800px 600px at -10% 110%, oklch(0.8 0.1 205 / 0.06), transparent 60%),
-      var(--background);
     color: var(--color-foreground);
     font-family: var(--font-display);
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
-  /* Film grain + vignette over the whole interface */
-  body::before,
-  body::after {
+  /* static grain against gradient banding — one cached layer */
+  body::before {
     content: "";
     position: fixed;
     inset: 0;
     pointer-events: none;
     z-index: 200;
-  }
-  /* static grain: no blend mode or animation, so it costs one cached layer */
-  body::before {
     background-image: var(--grain);
-    opacity: 0.03;
-  }
-  body::after {
-    background: radial-gradient(ellipse 120% 90% at 50% 40%, transparent 55%, oklch(0 0 0 / 0.45));
+    opacity: 0.025;
   }
   ::selection {
     background: var(--signal);
@@ -145,24 +136,37 @@
 /* ============ Surfaces ============ */
 
 @utility glass {
-  background: linear-gradient(180deg, oklch(0.215 0.014 258 / 0.78), oklch(0.18 0.014 258 / 0.78));
-  backdrop-filter: blur(16px) saturate(130%);
-  border: 1px solid oklch(1 0 0 / 0.07);
+  background: linear-gradient(
+    180deg,
+    oklch(0.205 0.01 var(--hue) / 0.72),
+    oklch(0.17 0.01 var(--hue) / 0.72)
+  );
+  backdrop-filter: blur(16px) saturate(140%);
+  border: 1px solid oklch(1 0 0 / 0.08);
   box-shadow:
-    0 1px 0 oklch(1 0 0 / 0.05) inset,
-    0 24px 60px -28px oklch(0 0 0 / 0.75);
+    0 1px 0 oklch(1 0 0 / 0.06) inset,
+    0 24px 60px -28px oklch(0 0 0 / 0.8);
 }
 
-@utility glass-panel {
-  background: linear-gradient(180deg, oklch(0.175 0.014 258 / 0.92), oklch(0.155 0.014 258 / 0.92));
-  backdrop-filter: blur(20px);
-  border-right: 1px solid oklch(1 0 0 / 0.06);
+/* Floating panels (sidebar, assistant, island nav) */
+@utility float-panel {
+  background: linear-gradient(
+    180deg,
+    oklch(0.195 0.01 var(--hue) / 0.88),
+    oklch(0.16 0.01 var(--hue) / 0.92)
+  );
+  backdrop-filter: blur(22px) saturate(150%);
+  border: 1px solid oklch(1 0 0 / 0.09);
+  box-shadow:
+    0 1px 0 oklch(1 0 0 / 0.07) inset,
+    0 30px 80px -30px oklch(0 0 0 / 0.9),
+    0 0 0 1px oklch(0 0 0 / 0.3);
 }
 
-/* Case paper — cream stock with fibre */
+/* Case paper — cream stock with fibre (evidence board only) */
 @utility paper {
   color: var(--paper-ink);
-  background: var(--grain), linear-gradient(170deg, oklch(0.95 0.035 88), oklch(0.89 0.045 84));
+  background: var(--grain), linear-gradient(170deg, oklch(0.95 0.03 88), oklch(0.895 0.035 84));
   background-blend-mode: soft-light, normal;
   box-shadow:
     0 1px 0 oklch(1 0 0 / 0.6) inset,
@@ -173,53 +177,69 @@
 /* Dark felt evidence board */
 @utility board {
   background:
-    var(--grain), radial-gradient(120% 90% at 50% 0%, oklch(0.22 0.018 60 / 0.6), transparent 70%),
-    linear-gradient(180deg, oklch(0.17 0.012 258), oklch(0.14 0.012 258));
+    var(--grain), radial-gradient(120% 90% at 50% 0%, oklch(0.3 0.045 60 / 0.45), transparent 70%),
+    linear-gradient(180deg, oklch(0.175 0.01 var(--hue)), oklch(0.135 0.01 var(--hue)));
   background-blend-mode: overlay, normal, normal;
-  border: 1px solid oklch(1 0 0 / 0.06);
+  border: 1px solid oklch(1 0 0 / 0.07);
   box-shadow:
-    0 0 0 6px oklch(0.2 0.02 60 / 0.5),
-    0 0 0 7px oklch(1 0 0 / 0.05),
+    0 0 0 6px oklch(0.21 0.01 var(--hue) / 0.6),
+    0 0 0 7px oklch(1 0 0 / 0.06),
     0 40px 80px -30px oklch(0 0 0 / 0.9),
     inset 0 0 120px oklch(0 0 0 / 0.55);
 }
 
 @utility signal-glow {
   box-shadow:
-    0 0 0 1px oklch(0.8 0.13 76 / 0.45),
-    0 0 26px -6px oklch(0.8 0.13 76 / 0.55),
-    0 0 70px -24px oklch(0.8 0.13 76 / 0.7);
+    0 0 0 1px color-mix(in oklch, var(--signal) 50%, transparent),
+    0 0 26px -6px color-mix(in oklch, var(--signal) 55%, transparent),
+    0 0 70px -24px color-mix(in oklch, var(--signal) 70%, transparent);
 }
 
+/* Evidence red → copper → parchment gradient text */
 @utility signal-text {
-  background: linear-gradient(180deg, oklch(0.93 0.09 88), oklch(0.76 0.14 70));
+  background: linear-gradient(
+    100deg,
+    oklch(0.72 0.18 30),
+    oklch(0.8 0.13 52) 50%,
+    oklch(0.93 0.04 85)
+  );
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 
-/* Faint pinboard dot grid */
-@utility grid-bg {
-  background-image: radial-gradient(oklch(1 0 0 / 0.07) 1px, transparent 1px);
-  background-size: 26px 26px;
-  mask-image: radial-gradient(ellipse at 50% 30%, black 30%, transparent 80%);
-}
-
 /* ============ Type ============ */
 
+/* Evidence tag: a punched bone card with a string hole — the section label */
 @utility eyebrow {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
   font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.28em;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.22em;
   text-transform: uppercase;
-  color: var(--signal);
+  line-height: 1;
+  color: var(--paper-ink);
+  padding: 0.55em 0.9em 0.55em 1.75em;
+  background: radial-gradient(circle at 0.8em 50%, transparent 0.24em, oklch(0.91 0.03 88) 0.28em);
+  clip-path: polygon(0.6em 0, 100% 0, 100% 100%, 0.6em 100%, 0 50%);
+  transform: rotate(-1deg);
 }
 
+/* Grotesk headline; <em> inside switches to an italic serif accent */
 @utility headline {
-  font-family: var(--font-serif);
-  font-weight: 400;
-  letter-spacing: -0.015em;
+  font-family: var(--font-heading);
+  font-weight: 600;
+  letter-spacing: -0.035em;
   line-height: 0.98;
+  & em {
+    font-family: var(--font-serif);
+    font-weight: 400;
+    letter-spacing: -0.01em;
+    padding-right: 0.06em;
+  }
 }
 
 /* ============ Controls ============ */
@@ -231,15 +251,15 @@
   gap: 0.6rem;
   border-radius: 999px;
   padding: 0.8rem 1.4rem;
-  font-size: 0.8rem;
+  font-size: 0.85rem;
   font-weight: 600;
-  letter-spacing: 0.08em;
-  color: var(--on-signal);
-  background: linear-gradient(180deg, oklch(0.87 0.12 84), oklch(0.77 0.14 72));
+  letter-spacing: 0.01em;
+  color: oklch(0.17 0.01 var(--hue));
+  background: linear-gradient(180deg, oklch(0.97 0.018 90), oklch(0.88 0.03 85));
   box-shadow:
-    0 1px 0 oklch(1 0 0 / 0.5) inset,
-    0 -2px 0 oklch(0 0 0 / 0.15) inset,
-    0 10px 30px -10px oklch(0.8 0.13 76 / 0.7);
+    0 1px 0 oklch(1 0 0 / 0.9) inset,
+    0 0 0 1px color-mix(in oklch, var(--signal) 35%, transparent),
+    0 10px 34px -10px color-mix(in oklch, var(--signal) 60%, transparent);
   transition:
     transform 0.2s ease,
     box-shadow 0.2s ease,
@@ -247,12 +267,12 @@
   &:hover {
     transform: translateY(-1px);
     box-shadow:
-      0 1px 0 oklch(1 0 0 / 0.5) inset,
-      0 -2px 0 oklch(0 0 0 / 0.15) inset,
-      0 16px 40px -10px oklch(0.8 0.13 76 / 0.85);
+      0 1px 0 oklch(1 0 0 / 0.9) inset,
+      0 0 0 1px color-mix(in oklch, var(--signal) 60%, transparent),
+      0 16px 44px -10px color-mix(in oklch, var(--signal) 80%, transparent);
   }
   &:disabled {
-    opacity: 0.45;
+    opacity: 0.4;
     transform: none;
     cursor: not-allowed;
   }
@@ -265,21 +285,20 @@
   gap: 0.55rem;
   border-radius: 999px;
   padding: 0.75rem 1.3rem;
-  font-size: 0.8rem;
+  font-size: 0.85rem;
   font-weight: 500;
-  letter-spacing: 0.06em;
   color: var(--foreground);
   border: 1px solid oklch(1 0 0 / 0.14);
-  background: oklch(1 0 0 / 0.025);
+  background: oklch(1 0 0 / 0.03);
   transition:
     border-color 0.2s,
     background 0.2s;
   &:hover {
-    border-color: oklch(0.8 0.13 76 / 0.5);
-    background: oklch(0.8 0.13 76 / 0.07);
+    border-color: color-mix(in oklch, var(--signal) 50%, transparent);
+    background: color-mix(in oklch, var(--signal) 7%, transparent);
   }
   &:disabled {
-    opacity: 0.45;
+    opacity: 0.4;
     cursor: not-allowed;
   }
 }
@@ -299,7 +318,7 @@
     transition: opacity 0.35s;
     background: radial-gradient(
       420px circle at var(--mx, 50%) var(--my, 50%),
-      oklch(0.8 0.13 76 / 0.1),
+      color-mix(in oklch, var(--signal) 9%, transparent),
       transparent 45%
     );
   }
@@ -324,13 +343,16 @@
       0 3px 4px oklch(0 0 0 / 0.55),
       inset 0 1px 1px oklch(1 0 0 / 0.45);
   }
-  .pin.brass {
+  .pin.live {
     background: radial-gradient(
       circle at 35% 30%,
-      oklch(0.95 0.08 90),
-      oklch(0.75 0.13 74) 60%,
-      oklch(0.48 0.09 66)
+      oklch(0.97 0.04 200),
+      oklch(0.78 0.11 205) 60%,
+      oklch(0.42 0.07 215)
     );
+    box-shadow:
+      0 3px 4px oklch(0 0 0 / 0.55),
+      0 0 12px color-mix(in oklch, var(--uv) 80%, transparent);
   }
 
   /* Rubber stamp */
@@ -346,18 +368,6 @@
     line-height: 1.2;
     mix-blend-mode: multiply;
     animation: stamp-in 0.45s cubic-bezier(0.2, 1.6, 0.4, 1) both;
-  }
-
-  /* Crime-scene tape */
-  .tape {
-    background:
-      repeating-linear-gradient(-45deg, oklch(0.82 0.15 85) 0 18px, oklch(0.16 0.01 258) 18px 36px)
-        top / 100% 5px no-repeat,
-      repeating-linear-gradient(-45deg, oklch(0.82 0.15 85) 0 18px, oklch(0.16 0.01 258) 18px 36px)
-        bottom / 100% 5px no-repeat,
-      oklch(0.84 0.15 86);
-    color: oklch(0.16 0.01 258);
-    box-shadow: 0 20px 40px -20px oklch(0 0 0 / 0.8);
   }
 }
 
@@ -394,7 +404,7 @@
 @keyframes pulse-node {
   0%,
   100% {
-    box-shadow: 0 0 0 0 oklch(0.8 0.13 76 / 0.55);
+    box-shadow: 0 0 0 0 color-mix(in oklch, var(--signal) 50%, transparent);
   }
   50% {
     box-shadow: 0 0 0 10px transparent;
@@ -419,11 +429,6 @@
     transform: translateY(0);
   }
 }
-@keyframes marquee {
-  to {
-    transform: translateX(-50%);
-  }
-}
 @keyframes stamp-in {
   0% {
     opacity: 0;
@@ -434,22 +439,23 @@
     transform: scale(1) rotate(var(--rot, -8deg));
   }
 }
-@keyframes lamp-flicker {
-  0%,
+@keyframes aurora {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(6%, 4%, 0) scale(1.12);
+  }
   100% {
-    opacity: 1;
+    transform: translate3d(-4%, 8%, 0) scale(0.95);
   }
-  92% {
-    opacity: 1;
+}
+@keyframes sweep {
+  0% {
+    transform: translateX(-60%) skewX(-12deg);
   }
-  93% {
-    opacity: 0.82;
-  }
-  94% {
-    opacity: 1;
-  }
-  96% {
-    opacity: 0.9;
+  100% {
+    transform: translateX(260%) skewX(-12deg);
   }
 }
 @keyframes caret {
@@ -467,11 +473,11 @@
 .animate-pulse-node {
   animation: pulse-node 2s ease-out infinite;
 }
-.animate-marquee {
-  animation: marquee 38s linear infinite;
+.animate-aurora {
+  animation: aurora 26s ease-in-out infinite alternate;
 }
-.animate-flicker {
-  animation: lamp-flicker 7s linear infinite;
+.animate-sweep {
+  animation: sweep 6s cubic-bezier(0.6, 0, 0.4, 1) infinite;
 }
 .caret::after {
   content: "▌";

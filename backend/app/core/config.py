@@ -75,8 +75,8 @@ class Settings(BaseSettings):
     s3_bucket: str = ""
     s3_access_key_id: str = ""
     s3_secret_access_key: str = ""
-    max_upload_mb: int = 25                 # per file
-    max_case_upload_mb: int = 100           # per investigation (protects the free storage quota)
+    max_upload_mb: int = 20                 # per file
+    max_case_upload_mb: int = 50            # per investigation (protects the free storage quota)
 
     # Document parsing — "light" (pdfplumber / python-docx / python-pptx / lxml, small and fast)
     # or "docling" (higher fidelity, needs requirements-local.txt and several GB of RAM).
@@ -95,7 +95,7 @@ class Settings(BaseSettings):
     # 0 disables a limit; UNLIMITED_EMAILS (comma-separated) lists accounts without daily limits.
     max_runs_per_day: int = 3               # investigation runs started (or re-run) per user per 24 h
     max_questions_per_day: int = 40         # Ask Verito questions per user per 24 h
-    max_user_storage_mb: int = 500          # evidence stored per user across all cases
+    max_user_storage_mb: int = 200          # evidence stored per user across all cases
     unlimited_emails: str = ""
 
     # Sample case — a finished case copied into a user's account in one click

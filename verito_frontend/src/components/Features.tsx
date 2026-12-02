@@ -85,7 +85,7 @@ export function Features() {
                     key={x.ref}
                     className="rounded-lg border-l-2 border-[oklch(0.55_0.2_27)] bg-black/[0.04] px-3 py-2.5"
                   >
-                    <div className="font-mono text-[9.5px] tracking-[0.16em] text-[oklch(0.45_0.15_255)]">
+                    <div className="font-mono text-[9.5px] tracking-[0.16em] text-[oklch(0.42_0.12_155)]">
                       {x.ref}
                     </div>
                     <p className="mt-1 text-[13px] leading-snug">{x.text}</p>
@@ -106,7 +106,7 @@ export function Features() {
               <div className="w-[85%] rounded-2xl rounded-bl-sm bg-[color:var(--thread)]/15 px-3 py-2 text-foreground/85">
                 Same vendor, same day, just under the limit.
               </div>
-              <div className="ml-auto w-[85%] rounded-2xl rounded-br-sm bg-[color:var(--uv)]/12 px-3 py-2 text-foreground/85">
+              <div className="ml-auto w-[85%] rounded-2xl rounded-br-sm bg-[color:var(--clear)]/12 px-3 py-2 text-foreground/85">
                 Or two genuine orders — check the delivery notes.
               </div>
             </div>
@@ -183,7 +183,7 @@ export function Features() {
                 <div key={id} className="flex items-center justify-between gap-3">
                   <span className="text-[color:var(--signal)]">{id}</span>
                   <span className="truncate">sha256:{h}</span>
-                  <span className="text-[color:var(--uv)]">intact</span>
+                  <span className="text-[color:var(--clear)]">intact</span>
                 </div>
               ))}
             </div>
@@ -233,7 +233,7 @@ export function Features() {
               <span className="rounded-lg bg-[color:var(--thread)]/15 px-2.5 py-1.5 text-[color:var(--thread-glow)]">
                 +2 new
               </span>
-              <span className="rounded-lg bg-[color:var(--uv)]/12 px-2.5 py-1.5 text-[color:var(--uv)]">
+              <span className="rounded-lg bg-[color:var(--clear)]/12 px-2.5 py-1.5 text-[color:var(--clear)]">
                 1 resolved
               </span>
               <span className="rounded-lg bg-white/[0.05] px-2.5 py-1.5 text-foreground/60">

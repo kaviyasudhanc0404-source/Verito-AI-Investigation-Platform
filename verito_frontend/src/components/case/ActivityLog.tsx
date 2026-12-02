@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { investigationsApi } from "@/lib/api";
 import type { ActivityEntry } from "@/lib/investigation";
+import { messageOf, toast } from "@/lib/toast";
 
 const ICON: Record<string, typeof History> = {
   create: FolderPlus,
@@ -61,7 +62,25 @@ export function ActivityLog({
 }) {
   const [entries, setEntries] = useState<ActivityEntry[] | null>(null);
   const [all, setAll] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [clearing, setClearing] = useState(false);
   const filter = only?.join(",");
+  // Only the full log can be cleared — a filtered view (e.g. review history) is read-only.
+  const clearable = !only && (entries?.length ?? 0) > 0;
+
+  const clear = async () => {
+    setClearing(true);
+    try {
+      await investigationsApi.clearActivity(caseId);
+      setEntries([]);
+      setConfirming(false);
+      toast.success("Activity cleared permanently.");
+    } catch (err) {
+      toast.error(messageOf(err, "The activity could not be cleared."));
+    } finally {
+      setClearing(false);
+    }
+  };
 
   useEffect(() => {
     let live = true;
@@ -79,8 +98,36 @@ export function ActivityLog({
 
   return (
     <div>
-      <div className="flex items-center gap-2 text-xs font-semibold tracking-widest text-foreground/60">
+      <div className="flex min-h-7 items-center gap-2 text-xs font-semibold tracking-widest text-foreground/60">
         <History className="h-3.5 w-3.5" /> {title.toUpperCase()}
+        {clearable &&
+          (confirming ? (
+            <span className="ml-auto flex items-center gap-1 text-[11px] font-medium normal-case tracking-normal">
+              <span className="mr-1 text-foreground/55">Delete permanently?</span>
+              <button
+                onClick={() => void clear()}
+                disabled={clearing}
+                className="rounded-full bg-[color:var(--thread)]/15 px-2.5 py-1 text-[color:var(--thread-glow)] transition hover:bg-[color:var(--thread)]/25 disabled:opacity-50"
+              >
+                {clearing ? "Deleting…" : "Delete"}
+              </button>
+              <button
+                onClick={() => setConfirming(false)}
+                disabled={clearing}
+                className="rounded-full px-2.5 py-1 text-foreground/55 transition hover:bg-white/5 hover:text-foreground"
+              >
+                Cancel
+              </button>
+            </span>
+          ) : (
+            <button
+              onClick={() => setConfirming(true)}
+              className="ml-auto rounded-full px-2.5 py-1 text-[11px] font-medium normal-case tracking-normal text-foreground/45 transition hover:bg-white/5 hover:text-foreground"
+              title="Permanently delete this case's activity log"
+            >
+              Clear
+            </button>
+          ))}
       </div>
       {entries === null ? (
         <div className="mt-3 flex items-center gap-2 text-xs text-foreground/45">
@@ -94,7 +141,7 @@ export function ActivityLog({
             const Icon = ICON[entry.action] ?? History;
             return (
               <li key={`${entry.at}-${i}`} className="flex gap-2.5 text-xs">
-                <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[color:var(--paper)]" />
+                <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[color:var(--uv)]" />
                 <div className="min-w-0">
                   <p className="leading-relaxed text-foreground/80">{entry.text}</p>
                   <p
@@ -112,7 +159,7 @@ export function ActivityLog({
       {rows.length > 6 && (
         <button
           onClick={() => setAll((v) => !v)}
-          className="mt-3 text-[11px] font-medium text-[color:var(--paper)] hover:underline"
+          className="mt-3 text-[11px] font-medium text-[color:var(--uv)] hover:underline"
         >
           {all ? "Show less" : `Show all ${rows.length}`}
         </button>

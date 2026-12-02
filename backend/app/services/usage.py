@@ -64,6 +64,21 @@ async def allowance(user: dict, kind: Kind) -> AsyncIterator[None]:
         raise
 
 
+async def record_tokens(user_id: str, tokens: int) -> None:
+    """Note the AI tokens one investigation run spent (shown to the user as "used in the last 24 h")."""
+    if tokens > 0:
+        await collections.usage_events().insert_one(
+            {"user_id": user_id, "kind": "tokens", "amount": int(tokens), "at": utcnow()})
+
+
+async def _tokens_today(user_id: str) -> int:
+    rows = await collections.usage_events().aggregate([
+        {"$match": {"user_id": user_id, "kind": "tokens", "at": {"$gte": utcnow() - _WINDOW}}},
+        {"$group": {"_id": None, "total": {"$sum": "$amount"}}},
+    ]).to_list(length=1)
+    return int(rows[0]["total"]) if rows else 0
+
+
 async def stored_bytes(user_id: str, investigation_id: str | None = None) -> int:
     """Evidence bytes the user stores (shared sample files do not count)."""
     match = {"user_id": user_id, "shared_storage": {"$ne": True}}
@@ -84,6 +99,7 @@ async def summary(user: dict) -> dict:
         used, resets_at = await _window(user["_id"], kind) if limit else (0, None)
         out[f"{kind}s"] = {"used": used, "limit": limit, "left": max(limit - used, 0) if limit else None,
                            "resets_at": resets_at.isoformat() if resets_at and used >= limit else None}
+    out["tokens"] = {"used_today": await _tokens_today(user["_id"]), "per_run": settings.run_token_budget}
     out["storage"] = {
         "used_bytes": await stored_bytes(user["_id"]),
         "limit_bytes": settings.max_user_storage_mb * 1024 * 1024,

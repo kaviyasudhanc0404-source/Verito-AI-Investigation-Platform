@@ -5,7 +5,7 @@ import { Glyph } from "@/components/brand/Glyph";
 import { AGENTS, FINISHED_STATUSES, type AgentLine, type AgentRun } from "@/lib/investigation";
 
 const LINE_TONE: Record<AgentLine["kind"], { glyph: string; tone: string }> = {
-  ok: { glyph: "✓", tone: "text-[color:var(--uv)]" },
+  ok: { glyph: "✓", tone: "text-[color:var(--clear)]" },
   error: { glyph: "×", tone: "text-[color:var(--thread-glow)]" },
   warn: { glyph: "!", tone: "text-orange-300" },
   scan: { glyph: "›", tone: "text-[color:var(--signal)]" },
@@ -15,8 +15,8 @@ const LINE_TONE: Record<AgentLine["kind"], { glyph: string; tone: string }> = {
 const STATUS_STYLE: Record<AgentRun["status"], { label: string; chip: string; icon: string }> = {
   done: {
     label: "Cleared",
-    chip: "bg-[color:var(--uv)]/10 text-[color:var(--uv)]",
-    icon: "border-[color:var(--uv)]/30 text-[color:var(--uv)]",
+    chip: "bg-[color:var(--clear)]/10 text-[color:var(--clear)]",
+    icon: "border-[color:var(--clear)]/30 text-[color:var(--clear)]",
   },
   completed_with_warnings: {
     label: "Warnings",

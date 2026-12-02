@@ -164,15 +164,60 @@ def test_export_leads_with_reader_sections_and_drops_dismissed_findings():
         "processing_notes": ["internal only"],
     })
     blocks = _blocks(report, "ABC")
-    headings = [b[1] for b in blocks if b[0] == "heading"]
-    assert headings[:3] == ["1. Bottom line", "2. Key findings", "3. Hypotheses tested"]
+    assert blocks[0][0] == "cover"
+    sections = [b[2] for b in blocks if b[0] == "section"]
+    assert sections[:3] == ["The case in brief", "Red flags at a glance", "Each finding explained"]
     text = str(blocks)
-    assert "Other explanation to rule out" in text and "internal only" not in text
+    assert "Innocent explanation" in text and "internal only" not in text
     assert "F-02 Typo — dismissed by the analyst: data entry" in text
-    assert "Typo" not in str([b for b in blocks if b[0] == "subheading"])
+    assert [b[1].title for b in blocks if b[0] == "card"] == ["Paid twice"]
     pdf, media, _ = export_report(report, "pdf", case_id="inv_abc")
     docx, _, _ = export_report(report, "docx", case_id="inv_abc")
     assert pdf.startswith(b"%PDF") and media == "application/pdf" and docx[:2] == b"PK"
+
+
+def test_export_reads_in_plain_language():
+    from app.schemas.report import ReportResponse
+    from app.services.report_export_service import _blocks
+
+    orders = ", ".join(f"PO-2526-{n:04d}" for n in range(1, 9))
+    report = ReportResponse.model_validate({
+        "summary": "S", "evidence": [{"id": "E-006", "name": "ERP_P2P_Register.xlsx"}],
+        "findings": [{"id": "F-07", "title": "Orders split", "severity": "high", "refs": ["E-006"],
+                      "detail": f"{orders} were each under the limit (E-006).",
+                      "records": ["E-006 · Purchase Orders, row 14", "E-006 · Purchase Orders, row 15"]},
+                     {"id": "D-01", "title": "I was told it was urgent", "claim": "Reported statement",
+                      "severity": "low", "refs": ["E-006"]}],
+        "executive_summary": {"establishes": ["Orders were split (F-07)"]},
+    })
+    blocks = _blocks(report)
+    card = next(b[1] for b in blocks if b[0] == "card")
+    shown = dict(card.rows)["The records show"]
+    assert "8 records (PO-2526-0001 … PO-2526-0008)" in shown and "(Exhibit 6)" in shown
+    assert "Appendix B" in shown and "PO-2526-0004" not in shown
+    assert dict(card.rows)["Based on"] == "Exhibit 6 · ERP P2P Register"
+    text = str(blocks)
+    assert "Orders were split (Finding 1)" in text                              # IDs become readable labels
+    assert "Exhibit 6: Purchase Orders — rows 14, 15" in text                    # records grouped for the appendix
+    assert "PO-2526-0004" in text                                                # the full list is kept there
+    assert any(b[0] == "section" and b[2] == "Statements and documents on file" for b in blocks)
+
+
+def test_export_text_rules():
+    from app.services.report_export_service import _as_quote, _kind, _Reader, _sentences
+    from app.schemas.report import ReportResponse
+
+    # sentences never break after an abbreviation such as "No." or "Rs."
+    assert _sentences('Moved to "Shed No. 7, SIDCO". Paid Rs. 500 later. Done.') == [
+        'Moved to "Shed No. 7, SIDCO".', "Paid Rs. 500 later.", "Done."]
+    # a count already given outside the brackets is not repeated
+    read = _Reader(ReportResponse(summary="S"), {})
+    ids = ", ".join(f"INV-SLS-{n:04d}" for n in range(1, 6))
+    assert read.plain(f"5 invoices ({ids}) were paid.") == "5 invoices (INV-SLS-0001 … INV-SLS-0005) were paid."
+    assert read.plain("**Conflict of interest** 9.1 Every employee") == "Conflict of interest 9.1 Every employee"
+    assert _as_quote("I do not recall any proposal for") == "I do not recall any proposal for …"
+    assert _as_quote("He said it was urgent.") == "He said it was urgent."
+    assert _kind("scan.jpg", "File") == "Image (scan or photo)" and _kind("a.pdf", "PDF document") == "PDF document"
 
 
 # ── Accuracy scorecard ────────────────────────────────────────────────────────
@@ -377,3 +422,13 @@ def test_chat_brief_carries_people_figures_and_open_points():
     assert len(brief) < 2000                                   # long details are clipped
     answer = _tidy("Shown in [E‑006] and (E‐005).")
     assert citations(answer, {"E-005", "E-006"}) == ["E-005", "E-006"]
+
+
+def test_cases_opened_without_a_title_are_named_for_the_report():
+    from app.workflows.pipeline import UNTITLED, provisional_title
+
+    assert provisional_title("Were goods paid for but never delivered? And who approved?") == \
+        "Were goods paid for but never delivered"
+    assert provisional_title("") == UNTITLED
+    long = provisional_title("Review " + "very " * 30 + "long question")
+    assert len(long) <= 71 and long.endswith("…")

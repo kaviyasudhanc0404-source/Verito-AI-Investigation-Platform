@@ -2,6 +2,7 @@ import { motion } from "framer-motion";
 import { useEffect, useMemo, useState } from "react";
 import { Glyph } from "@/components/brand/Glyph";
 import {
+  AGENT_FLOW,
   AGENTS,
   FINISHED_STATUSES,
   SETTLED_STATUSES,
@@ -33,26 +34,14 @@ const PIN: Record<AgentId, { x: number; y: number; tilt: number }> = {
   subject: { x: 450, y: 420, tilt: -3 },
   report: { x: 225, y: 440, tilt: 1.5 },
 };
-const EDGES: [AgentId, AgentId][] = [
-  ["collector", "analyzer"],
-  ["analyzer", "planner"],
-  ["planner", "timeline"],
-  ["planner", "linker"],
-  ["timeline", "validator"],
-  ["linker", "validator"],
-  ["validator", "researcher"],
-  ["researcher", "challenger"],
-  ["challenger", "subject"],
-  ["subject", "report"],
-];
 
 const STAMP: Partial<Record<AgentStatus, { label: string; ink: string }>> = {
-  done: { label: "Cleared", ink: "oklch(0.44 0.14 252)" },
+  done: { label: "Cleared", ink: "oklch(0.42 0.12 155)" },
   completed_with_warnings: { label: "Noted", ink: "oklch(0.55 0.16 52)" },
   completed_with_fallback: { label: "Fallback", ink: "oklch(0.55 0.16 52)" },
   failed: { label: "Void", ink: "oklch(0.5 0.2 27)" },
-  skipped: { label: "N/A", ink: "oklch(0.5 0.01 258)" },
-  blocked: { label: "Held", ink: "oklch(0.5 0.01 258)" },
+  skipped: { label: "N/A", ink: "oklch(0.5 0.01 var(--hue))" },
+  blocked: { label: "Held", ink: "oklch(0.5 0.01 var(--hue))" },
 };
 
 const CAPTION: Record<AgentStatus, string> = {
@@ -69,7 +58,7 @@ const CAPTION: Record<AgentStatus, string> = {
 const SEGMENT: Record<AgentStatus, string> = {
   idle: "bg-white/10",
   running: "bg-[color:var(--signal)] animate-pulse",
-  done: "bg-[color:var(--uv)]",
+  done: "bg-[color:var(--clear)]",
   completed_with_warnings: "bg-orange-400",
   completed_with_fallback: "bg-orange-400",
   failed: "bg-[color:var(--thread-glow)]",
@@ -134,10 +123,10 @@ function Exposure({
   const running = status === "running";
   return (
     <div
-      className={`relative grid place-items-center overflow-hidden bg-[oklch(0.19_0.014_258)] ${className}`}
+      className={`relative grid place-items-center overflow-hidden bg-[oklch(0.19_0.01_var(--hue))] ${className}`}
       style={{
         background: running
-          ? "radial-gradient(circle at 50% 40%, oklch(0.8 0.13 76 / 0.35), oklch(0.17 0.014 258) 70%)"
+          ? "radial-gradient(circle at 50% 40%, color-mix(in oklch, var(--signal) 40%, transparent), oklch(0.17 0.01 var(--hue)) 70%)"
           : undefined,
       }}
     >
@@ -249,9 +238,9 @@ function Board({ runs }: { runs: AgentRun[] }) {
       {/* desk lamp */}
       {lit && (
         <motion.div
-          className="animate-flicker pointer-events-none absolute h-[70%] w-[46%] -translate-x-1/2 -translate-y-1/2 rounded-full"
+          className="pointer-events-none absolute h-[70%] w-[46%] -translate-x-1/2 -translate-y-1/2 rounded-full"
           style={{
-            background: "radial-gradient(closest-side, oklch(0.86 0.12 80 / 0.28), transparent)",
+            background: "radial-gradient(closest-side, oklch(0.9 0.06 75 / 0.24), transparent)",
           }}
           initial={false}
           animate={{ left: `${(PIN[lit].x / W) * 100}%`, top: `${((PIN[lit].y + 80) / H) * 100}%` }}
@@ -264,7 +253,7 @@ function Board({ runs }: { runs: AgentRun[] }) {
         className="pointer-events-none absolute inset-0 h-full w-full"
         aria-hidden
       >
-        {EDGES.map(([a, b]) => {
+        {AGENT_FLOW.map(([a, b]) => {
           const d = thread(a, b);
           const live = isSettled(status[a]) && status[b] === "running";
           const strung = isFinished(status[b]);
@@ -304,7 +293,7 @@ function Board({ runs }: { runs: AgentRun[] }) {
               {live && (
                 <circle
                   r={4}
-                  fill="oklch(0.95 0.09 85)"
+                  fill="oklch(0.97 0.03 85)"
                   style={{ filter: "drop-shadow(0 0 6px var(--signal))" }}
                 >
                   <animateMotion dur="1.6s" repeatCount="indefinite">
@@ -341,11 +330,16 @@ function Board({ runs }: { runs: AgentRun[] }) {
             style={{ left: `${(p.x / W) * 100}%`, top: `${(p.y / H) * 100}%` }}
           >
             <span
-              className={`pin absolute -top-[7px] left-1/2 z-10 -translate-x-1/2 ${running ? "brass" : ""}`}
+              className={`pin absolute -top-[7px] left-1/2 z-10 -translate-x-1/2 ${running ? "live" : ""}`}
             />
             <div
               className={`paper relative rounded-[3px] p-[6%] pb-[5%] ${running ? "signal-glow" : ""}`}
             >
+              <span
+                className="absolute right-[7%] top-0 h-[5px] w-[24%] rounded-b-[2px]"
+                style={{ background: agent.tone }}
+                aria-hidden
+              />
               <Exposure agent={agent} status={st} className="aspect-[4/3]" />
               <div className="mt-[6%] flex items-baseline gap-1.5">
                 <span className="font-mono text-[9px] opacity-50">
@@ -368,7 +362,7 @@ function Board({ runs }: { runs: AgentRun[] }) {
       })}
 
       {/* the case note in the open corner of the board */}
-      <div className="absolute left-[3%] top-[42%] w-[33%] rounded-xl border border-white/10 bg-[oklch(0.15_0.014_258/0.85)] p-4 backdrop-blur-sm">
+      <div className="absolute left-[3%] top-[42%] w-[33%] rounded-xl border border-white/10 bg-[oklch(0.15_0.01_var(--hue)/0.85)] p-4 backdrop-blur-sm">
         <BoardStatus runs={runs} />
       </div>
     </div>
@@ -397,12 +391,17 @@ function ThreadList({ runs }: { runs: AgentRun[] }) {
               transition={{ delay: i * 0.03 }}
               className="relative"
             >
-              <span className={`pin absolute -left-[25px] top-4 ${running ? "brass" : ""}`} />
+              <span className={`pin absolute -left-[25px] top-4 ${running ? "live" : ""}`} />
               <button
                 type="button"
                 onClick={() => focusNotes(agent.id)}
-                className={`paper relative flex w-full items-center gap-3 rounded-[4px] p-2 pr-3 text-left ${running ? "signal-glow" : ""}`}
+                className={`paper relative flex w-full items-center gap-3 overflow-hidden rounded-[4px] p-2 pl-3 pr-3 text-left ${running ? "signal-glow" : ""}`}
               >
+                <span
+                  className="absolute inset-y-0 left-0 w-1"
+                  style={{ background: agent.tone }}
+                  aria-hidden
+                />
                 <Exposure agent={agent} status={st} className="h-12 w-14 shrink-0 rounded-[2px]" />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-baseline gap-1.5">

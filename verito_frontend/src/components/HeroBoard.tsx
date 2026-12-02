@@ -28,18 +28,18 @@ const CARDS: Pinned[] = [
     body: (
       <div className="paper rounded-[3px] p-[5%] pb-[3%]">
         <div
-          className="relative aspect-[4/3] overflow-hidden bg-[oklch(0.2_0.02_250)]"
+          className="relative aspect-[4/3] overflow-hidden bg-[oklch(0.2_0.01_var(--hue))]"
           style={{
             background:
-              "radial-gradient(circle at 74% 22%, oklch(0.9 0.1 82 / 0.75), transparent 22%), radial-gradient(ellipse 90% 60% at 74% 100%, oklch(0.5 0.06 70 / 0.5), transparent 70%), linear-gradient(180deg, oklch(0.22 0.02 250), oklch(0.12 0.01 250))",
+              "radial-gradient(circle at 74% 22%, oklch(0.9 0.1 82 / 0.75), transparent 22%), radial-gradient(ellipse 90% 60% at 74% 100%, oklch(0.5 0.06 70 / 0.5), transparent 70%), linear-gradient(180deg, oklch(0.22 0.01 var(--hue)), oklch(0.12 0.01 var(--hue)))",
           }}
         >
           <svg viewBox="0 0 40 30" className="absolute inset-0 h-full w-full" aria-hidden>
-            <path d="M29 4v26" stroke="oklch(0.35 0.01 250)" strokeWidth="0.8" />
+            <path d="M29 4v26" stroke="oklch(0.35 0.01 var(--hue))" strokeWidth="0.8" />
             <path
               d="M12 30v-8.5c0-1.6.9-2.6 2-3 -1-.5-1.5-1.4-1.5-2.4a2.5 2.5 0 0 1 5 0c0 1-.5 1.9-1.5 2.4 1.1.4 2 1.4 2 3V30z M11.6 13.6h6.8 M13 13.6l.6-2.4h3l.6 2.4"
-              fill="oklch(0.06 0.01 250)"
-              stroke="oklch(0.06 0.01 250)"
+              fill="oklch(0.06 0.01 var(--hue))"
+              stroke="oklch(0.06 0.01 var(--hue))"
               strokeWidth="0.6"
             />
           </svg>
@@ -86,8 +86,8 @@ const CARDS: Pinned[] = [
     tilt: 3,
     depth: 0.5,
     body: (
-      <div className="rounded-lg border border-white/10 bg-[oklch(0.21_0.014_258)] p-[8%] shadow-xl">
-        <div className="font-mono text-[clamp(6px,0.8vw,8.5px)] tracking-[0.18em] text-[color:var(--uv)]">
+      <div className="rounded-lg border border-white/10 bg-[oklch(0.21_0.01_var(--hue))] p-[8%] shadow-xl">
+        <div className="font-mono text-[clamp(6px,0.8vw,8.5px)] tracking-[0.18em] text-[color:var(--clear)]">
           CHAT · MAR 14 · 22:03
         </div>
         <div className="mt-[8%] rounded-md rounded-tl-none bg-white/8 px-[8%] py-[6%] text-[clamp(8px,1vw,11px)] leading-snug text-foreground/85">
@@ -155,8 +155,8 @@ const CARDS: Pinned[] = [
     tilt: -2,
     depth: 0.6,
     body: (
-      <div className="flex items-center gap-[8%] rounded-lg border border-white/10 bg-[oklch(0.2_0.014_258)] p-[6%] shadow-xl">
-        <Glyph name="fingerprint" className="h-auto w-[30%] shrink-0 text-[color:var(--uv)]" />
+      <div className="flex items-center gap-[8%] rounded-lg border border-white/10 bg-[oklch(0.2_0.01_var(--hue))] p-[6%] shadow-xl">
+        <Glyph name="fingerprint" className="h-auto w-[30%] shrink-0 text-[color:var(--clear)]" />
         <div className="font-mono text-[clamp(6px,0.8vw,8.5px)] leading-snug tracking-[0.16em] text-foreground/55">
           PARTIAL PRINT
           <br />
@@ -230,10 +230,10 @@ export function HeroBoard({ compact = false }: { compact?: boolean }) {
     >
       {/* desk-lamp pool that follows the pointer */}
       <div
-        className="animate-flicker pointer-events-none absolute inset-0 transition-[background] duration-300"
+        className="pointer-events-none absolute inset-0 transition-[background] duration-300"
         style={{
           background:
-            "radial-gradient(circle at var(--lx, 62%) var(--ly, 24%), oklch(0.85 0.12 80 / 0.22), transparent 42%)",
+            "radial-gradient(circle at var(--lx, 62%) var(--ly, 24%), oklch(0.92 0.06 80 / 0.2), transparent 42%)",
         }}
       />
 
@@ -299,7 +299,7 @@ export function HeroBoard({ compact = false }: { compact?: boolean }) {
             Invoice, CCTV &amp; statement agree.
           </div>
           <span
-            className="stamp mt-[6%] text-[clamp(7px,0.95vw,10px)] text-[oklch(0.42_0.14_255)]"
+            className="stamp mt-[6%] text-[clamp(7px,0.95vw,10px)] text-[oklch(0.42_0.12_155)]"
             style={{ ["--rot" as string]: "-4deg", animationDelay: "2.6s" }}
           >
             Corroborated

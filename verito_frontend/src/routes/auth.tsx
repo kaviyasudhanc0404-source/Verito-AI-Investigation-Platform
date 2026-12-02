@@ -9,6 +9,7 @@ import { authApi, healthApi, type TokenResponse } from "@/lib/api";
 import { isAuthenticated, setToken, setUser } from "@/lib/auth-store";
 import { signInWithGoogle } from "@/lib/firebase";
 import { AGENTS } from "@/lib/investigation";
+import { Field } from "@/components/Field";
 
 export const Route = createFileRoute("/auth")({
   beforeLoad: () => {
@@ -109,7 +110,6 @@ function AuthPage() {
     <div className="relative grid min-h-[100svh] w-full lg:grid-cols-[1.1fr_1fr]">
       {/* Left: the case board */}
       <aside className="relative hidden flex-col justify-between gap-10 overflow-hidden border-r border-white/[0.06] p-10 lg:flex xl:p-14">
-        <div className="grid-bg pointer-events-none absolute inset-0" aria-hidden />
         <Link to="/" className="relative w-fit" aria-label="Verito home">
           <VeritoWordmark />
         </Link>
@@ -302,22 +302,5 @@ function AuthPage() {
         </motion.div>
       </main>
     </div>
-  );
-}
-
-function Field({
-  label,
-  ...rest
-}: React.InputHTMLAttributes<HTMLInputElement> & { label: string }) {
-  return (
-    <label className="block">
-      <span className="mb-1.5 block font-mono text-[10px] uppercase tracking-[0.24em] text-foreground/45">
-        {label}
-      </span>
-      <input
-        {...rest}
-        className="w-full rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-[15px] text-foreground transition placeholder:text-foreground/30 focus:border-[color:var(--signal)]/60 focus:bg-white/[0.05] focus:outline-none"
-      />
-    </label>
   );
 }

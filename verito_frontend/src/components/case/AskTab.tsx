@@ -1,18 +1,148 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Bot, Eraser, Loader2, MessageSquareText, Sparkles } from "lucide-react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { ArrowRight, X } from "lucide-react";
+import { CaseLoader } from "@/components/CaseLoader";
+import { CoachDismiss, CoachMark } from "@/components/CoachMark";
+import { useFirstTime } from "@/lib/first-time";
 import { Composer } from "@/components/Composer";
+import { VeritoMark } from "@/components/VeritoWordmark";
 import { chatApi } from "@/lib/api";
 import type { CaseRecord, ChatMessage } from "@/lib/investigation";
 import { messageOf, toast } from "@/lib/toast";
 import { allowanceText, exhausted, refreshUsage, useUsage } from "@/lib/usage";
-import { CitedText, RefList } from "./Evidence";
+import { BriefMarkdown } from "./BriefMarkdown";
+import { RefList } from "./Evidence";
 
-export function AskTab({
+const qNo = (n: number) => `Q.${String(n).padStart(2, "0")}`;
+
+/**
+ * Ask Verito — an interrogation log for the finished case. A file tab on the right
+ * edge (or "/") slides out the dossier; every question is logged and every answer is
+ * a structured brief that cites its exhibits.
+ */
+export function CaseAssistant({
   caseRec,
   onChat,
+  startOpen = false,
 }: {
   caseRec: CaseRecord;
   onChat: (update: (chat: ChatMessage[]) => ChatMessage[]) => void;
+  startOpen?: boolean;
+}) {
+  const [open, setOpen] = useState(startOpen);
+  // Once per case, after the report is ready: point people to Ask Verito (many never notice the tab).
+  const [hint, dismissHint] = useFirstTime(`verito.askHint.${caseRec.id}`, !startOpen);
+  // However the assistant is opened (tab, "/", the report), the hint has done its job.
+  useEffect(() => {
+    if (open) dismissHint();
+  }, [open, dismissHint]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const typing = (e.target as HTMLElement)?.closest("input, textarea, [contenteditable]");
+      if (e.key === "/" && !typing && !open) {
+        e.preventDefault();
+        setOpen(true);
+      }
+      if (e.key === "Escape" && open) setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  return (
+    <>
+      <AnimatePresence>
+        {!open && (
+          <motion.button
+            key="tab"
+            initial={{ x: 60 }}
+            animate={{ x: 0 }}
+            exit={{ x: 60 }}
+            transition={{ type: "spring", stiffness: 300, damping: 30 }}
+            onClick={() => setOpen(true)}
+            className="float-panel group fixed right-0 top-1/2 z-40 flex -translate-y-1/2 flex-col items-center gap-3 rounded-l-2xl border-r-0 px-2.5 py-4 transition hover:pr-4"
+            aria-label="Ask Verito about this case"
+            title="Ask Verito (/)"
+          >
+            {hint && (
+              <span
+                className="animate-pulse-node pointer-events-none absolute inset-0 rounded-l-2xl"
+                aria-hidden
+              />
+            )}
+            <VeritoMark className="h-8 w-8" animate />
+            <span className="font-mono text-[10.5px] uppercase tracking-[0.3em] text-foreground/75 [writing-mode:vertical-rl] rotate-180">
+              Ask Verito
+            </span>
+            <kbd className="hidden rounded border border-white/15 px-1.5 font-mono text-[10px] text-foreground/40 md:block">
+              /
+            </kbd>
+          </motion.button>
+        )}
+      </AnimatePresence>
+
+      {/* first-time pointer to the assistant */}
+      <CoachMark
+        show={hint && !open}
+        side="right"
+        className="right-[72px] top-1/2 w-[min(320px,calc(100vw-96px))] -translate-y-1/2"
+        icon={<VeritoMark className="h-9 w-9 shrink-0" />}
+        title="Report ready — question it"
+        label="Ask Verito about your report"
+        actions={
+          <>
+            <CoachDismiss onClick={dismissHint} />
+            <button
+              onClick={() => setOpen(true)}
+              className="btn-primary !gap-1.5 !px-4 !py-2 !text-xs"
+            >
+              Ask Verito <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </>
+        }
+      >
+        Ask Verito anything about this case: who approved what, where the money went, what to check
+        next. Every answer cites the evidence.
+      </CoachMark>
+
+      <AnimatePresence>
+        {open && (
+          <>
+            <motion.div
+              key="scrim"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setOpen(false)}
+              className="fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px] md:hidden"
+            />
+            <motion.aside
+              key="drawer"
+              initial={{ x: "105%" }}
+              animate={{ x: 0 }}
+              exit={{ x: "105%" }}
+              transition={{ type: "spring", stiffness: 300, damping: 34 }}
+              className="float-panel fixed inset-y-2 right-2 z-50 flex w-[min(520px,calc(100vw-1rem))] flex-col overflow-hidden rounded-[26px]"
+              aria-label="Ask Verito"
+            >
+              <InterrogationLog caseRec={caseRec} onChat={onChat} onClose={() => setOpen(false)} />
+            </motion.aside>
+          </>
+        )}
+      </AnimatePresence>
+    </>
+  );
+}
+
+function InterrogationLog({
+  caseRec,
+  onChat,
+  onClose,
+}: {
+  caseRec: CaseRecord;
+  onChat: (update: (chat: ChatMessage[]) => ChatMessage[]) => void;
+  onClose: () => void;
 }) {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -20,9 +150,10 @@ export function AskTab({
   const questionsNote = allowanceText(usage?.questions, "questions");
   const noQuestions = exhausted(usage?.questions);
   const bottom = useRef<HTMLDivElement>(null);
-  const ready = caseRec.status === "complete";
+  const asked = caseRec.chat.filter((m) => m.role === "user").length;
+  const lastText = caseRec.chat[caseRec.chat.length - 1]?.text;
 
-  const suggestions = useMemo(() => {
+  const leads = useMemo(() => {
     const report = caseRec.report;
     if (!report) return [];
     const open = (report.hypotheses ?? [])
@@ -32,12 +163,12 @@ export function AskTab({
       .filter((f) => f.severity === "high")
       .slice(0, 1)
       .map((f) => `Explain ${f.id} in simple terms and what to check next.`);
-    return [...high, ...report.open_questions, ...open].slice(0, 5);
+    return [...high, ...report.open_questions, ...open].slice(0, 4);
   }, [caseRec.report]);
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [caseRec.chat.length, caseRec.chat[caseRec.chat.length - 1]?.text]);
+  }, [caseRec.chat.length, lastText]);
 
   const ask = async (text: string) => {
     if (!text.trim() || busy) return;
@@ -70,152 +201,154 @@ export function AskTab({
   };
 
   const clear = async () => {
-    if (busy || !window.confirm("Delete this conversation permanently? The case and report stay."))
-      return;
+    if (busy || !window.confirm("Delete this log permanently? The case and report stay.")) return;
     setBusy(true);
     try {
       await chatApi.clear(caseRec.id);
       onChat(() => []);
     } catch (err) {
-      toast.error(messageOf(err, "The conversation could not be cleared."));
+      toast.error(messageOf(err, "The log could not be cleared."));
     } finally {
       setBusy(false);
     }
   };
 
-  if (!ready) {
-    return (
-      <div className="glass rounded-2xl p-8 text-center">
-        <MessageSquareText className="mx-auto mb-3 h-6 w-6 text-[color:var(--paper)]" />
-        <div className="text-base font-semibold">Questions open once the report is ready</div>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Verito answers only from this case's evidence, with a citation for every claim.
-        </p>
-      </div>
-    );
-  }
-
+  let n = 0;
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-4 pb-4">
-      {caseRec.chat.length === 0 && (
-        <div className="glass rounded-2xl p-5">
-          <div className="flex items-center gap-2 text-sm font-semibold">
-            <Bot className="h-4 w-4 text-[color:var(--signal-glow)]" /> Ask about this case
+    <>
+      <header className="flex items-center gap-3 border-b border-white/[0.07] px-5 py-4">
+        <VeritoMark className="h-10 w-10" />
+        <div className="min-w-0 flex-1">
+          <div className="font-[family-name:var(--font-heading)] text-base font-semibold tracking-tight">
+            Ask Verito
           </div>
-          <p className="mt-1 text-sm text-foreground/65">
-            Answers come only from the case evidence and cite the files they rely on. Click a
-            citation to open it.
-          </p>
+          <div className="truncate font-mono text-[10px] uppercase tracking-[0.2em] text-foreground/40">
+            Interrogation log · Case Nº {caseRec.id.replace("inv_", "").toUpperCase()}
+          </div>
         </div>
-      )}
-
-      {caseRec.chat.length > 0 && (
-        <div className="flex justify-end">
+        {caseRec.chat.length > 0 && (
           <button
             onClick={() => void clear()}
             disabled={busy}
-            className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] text-foreground/45 transition hover:bg-white/5 hover:text-foreground/80 disabled:opacity-40"
+            className="rounded-full px-3 py-1.5 text-xs text-foreground/45 hover:bg-white/5 hover:text-foreground disabled:opacity-40"
           >
-            <Eraser className="h-3 w-3" /> Clear conversation
+            Clear log
           </button>
-        </div>
-      )}
+        )}
+        <button
+          onClick={onClose}
+          aria-label="Close (Esc)"
+          title="Close (Esc)"
+          className="grid h-9 w-9 place-items-center rounded-full text-foreground/55 hover:bg-white/[0.06] hover:text-foreground"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </header>
+      <div className="flex items-center gap-2 border-b border-white/[0.07] bg-white/[0.02] px-5 py-2 text-[11.5px] text-foreground/55">
+        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[color:var(--uv)]" aria-hidden />
+        <span className="min-w-0 truncate">
+          Sealed to{" "}
+          <span className="font-medium text-foreground/85">{caseRec.title || "this case"}</span> ·
+          other cases are never read
+        </span>
+      </div>
 
-      <div className="space-y-3">
-        {caseRec.chat.map((m) => (
-          <div key={m.id} className={m.role === "user" ? "flex justify-end" : "flex justify-start"}>
-            <div
-              className={
-                m.role === "user"
-                  ? "max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-[color:var(--signal)] px-4 py-2.5 text-sm text-[color:var(--on-signal)]"
-                  : "glass max-w-[92%] rounded-2xl rounded-bl-sm px-4 py-3 text-sm leading-relaxed text-foreground/90"
-              }
-            >
-              {m.role === "verito" ? (
-                m.text ? (
-                  <Answer text={m.text} />
-                ) : (
-                  <span className="inline-flex items-center gap-2 text-foreground/50">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" /> Searching the evidence…
-                  </span>
-                )
-              ) : (
-                m.text
-              )}
-              {m.role === "verito" && !m.streaming && m.refs && m.refs.length > 0 && (
-                <div className="mt-2 flex flex-wrap items-center gap-1 border-t border-white/5 pt-2 text-[11px] text-foreground/45">
-                  Sources: <RefList refs={m.refs} withName />
+      <div className="flex-1 overflow-y-auto px-5 py-5 sidebar-scrollbar">
+        {caseRec.chat.length === 0 ? (
+          <div>
+            <div className="eyebrow">Interrogation</div>
+            <h3 className="headline mt-4 text-[32px]">
+              Question the <em className="signal-text">case file.</em>
+            </h3>
+            <p className="mt-3 text-[13.5px] leading-relaxed text-foreground/55">
+              Verito answers only from this case's own evidence and report, and cites the exhibit
+              behind every claim. Each case is investigated separately: nothing from your other
+              cases is read or mixed in.
+            </p>
+            {leads.length > 0 && (
+              <div className="mt-7">
+                <div className="font-mono text-[10px] uppercase tracking-[0.22em] text-foreground/40">
+                  Lines of inquiry
                 </div>
-              )}
-            </div>
+                <ol className="mt-2 divide-y divide-white/[0.06] border-y border-white/[0.06]">
+                  {leads.map((lead, i) => (
+                    <li key={lead}>
+                      <button
+                        onClick={() => void ask(lead)}
+                        disabled={busy || noQuestions}
+                        className="group flex w-full items-start gap-3 py-3 text-left text-[13.5px] text-foreground/75 transition hover:text-foreground disabled:opacity-50"
+                      >
+                        <span className="mt-0.5 font-mono text-[11px] text-[color:var(--signal)]">
+                          {String(i + 1).padStart(2, "0")}
+                        </span>
+                        <span className="flex-1">{lead}</span>
+                        <ArrowRight className="mt-0.5 h-4 w-4 shrink-0 text-foreground/25 transition group-hover:translate-x-0.5 group-hover:text-[color:var(--signal)]" />
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
           </div>
-        ))}
+        ) : (
+          <ol className="space-y-7">
+            {caseRec.chat.map((m) => (
+              <Fragment key={m.id}>
+                {m.role === "user" ? (
+                  <li className="flex gap-3">
+                    <span className="mt-1 shrink-0 font-mono text-[11px] text-[color:var(--signal)]">
+                      {qNo(++n)}
+                    </span>
+                    <p className="font-[family-name:var(--font-heading)] text-[16px] font-medium leading-snug tracking-tight text-foreground">
+                      {m.text}
+                    </p>
+                  </li>
+                ) : (
+                  <li className="ml-1 border-l-2 border-[color:var(--signal)]/40 pl-4">
+                    <div className="mb-2 flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.22em] text-foreground/40">
+                      <VeritoMark className="h-4 w-4" />
+                      Verito's brief
+                      {m.streaming && m.text && <span className="caret normal-case" />}
+                    </div>
+                    {m.text ? (
+                      <BriefMarkdown text={m.text} />
+                    ) : (
+                      <CaseLoader compact label="Searching the evidence" />
+                    )}
+                    {!m.streaming && m.refs && m.refs.length > 0 && (
+                      <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-white/[0.06] pt-2.5 text-[11px] text-foreground/45">
+                        <span className="font-mono uppercase tracking-[0.18em]">Exhibits</span>
+                        <RefList refs={m.refs} withName />
+                      </div>
+                    )}
+                  </li>
+                )}
+              </Fragment>
+            ))}
+          </ol>
+        )}
         <div ref={bottom} />
       </div>
 
-      {suggestions.length > 0 && caseRec.chat.length < 2 && (
-        <div className="flex flex-wrap gap-2">
-          {suggestions.map((s) => (
-            <button
-              key={s}
-              onClick={() => void ask(s)}
-              disabled={busy || noQuestions}
-              className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-left text-xs text-foreground/75 transition hover:border-[color:var(--signal)]/40 hover:bg-[color:var(--signal)]/10 hover:text-foreground disabled:opacity-50"
-            >
-              <Sparkles className="h-3 w-3 shrink-0 text-[color:var(--paper)]" />
-              <span className="truncate">{s}</span>
-            </button>
-          ))}
+      <div className="border-t border-white/[0.07] p-4">
+        <div className="mb-2 font-mono text-[10px] uppercase tracking-[0.22em] text-foreground/35">
+          {qNo(asked + 1)} · your question
         </div>
-      )}
-
-      <div className="sticky bottom-3 z-10">
         <Composer
           onSubmit={(text) => void ask(text)}
-          placeholder="Ask a question about this case… (Enter to send)"
+          placeholder="Ask anything about this case…"
           compact
+          autoFocus
           allowFiles={false}
-          submitLabel="ASK"
+          sendLabel="Ask Verito"
           value={draft}
           onValueChange={setDraft}
           disabled={busy || noQuestions}
         />
         {questionsNote && (
-          <p className="mt-1.5 text-center text-[11px] text-foreground/45">{questionsNote}</p>
+          <p className="mt-1.5 text-center text-[11px] text-foreground/40">{questionsNote}</p>
         )}
       </div>
-    </div>
-  );
-}
-
-/** An answer with its light formatting: paragraphs, "- " bullets, **bold** labels and citation chips. */
-function Answer({ text }: { text: string }) {
-  return (
-    <div className="space-y-1.5">
-      {text.split(/\n+/).map((line, i) => {
-        const bullet = /^\s*[-•*]\s+/.test(line);
-        const body = line.replace(/^\s*(?:[-•*]|#+)\s+/, "");
-        return (
-          <p
-            key={i}
-            className={
-              bullet
-                ? "relative pl-4 before:absolute before:left-1 before:text-foreground/40 before:content-['•']"
-                : ""
-            }
-          >
-            {body.split(/(\*\*[^*]+\*\*)/g).map((part, j) =>
-              /^\*\*[^*]+\*\*$/.test(part) ? (
-                <strong key={j} className="font-semibold text-foreground">
-                  <CitedText text={part.slice(2, -2)} />
-                </strong>
-              ) : (
-                <CitedText key={j} text={part} />
-              ),
-            )}
-          </p>
-        );
-      })}
-    </div>
+    </>
   );
 }
