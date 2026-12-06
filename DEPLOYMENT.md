@@ -82,6 +82,12 @@ Re-publishing keeps the previous template while any user's sample copy still rea
 
 Uploads go straight from the browser to the API, never through Vercel, so Vercel's 4.5 MB request limit does not apply.
 
+**Security headers.** Defined once in `verito_frontend/src/lib/security-headers.ts`. Every page gets a
+Content-Security-Policy with a fresh nonce per request, so only the app's own scripts run, and the
+browser may only connect to the API, Google sign-in, Google Fonts and (if set) Sentry. The API and
+Sentry addresses come from `VITE_API_BASE_URL` and `VITE_SENTRY_DSN`, so a new API address needs a
+redeploy. If a new service is added later, add its origin there, or the browser will block it.
+
 ### Crash reports (optional, Sentry)
 
 Create a free Sentry account with two projects, **FastAPI** and **React**, and set their DSNs as
