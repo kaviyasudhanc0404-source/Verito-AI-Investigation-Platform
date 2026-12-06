@@ -9,17 +9,17 @@ python-multipart==0.0.20
 
 # ── Database ───────────────────────────────────────────────────────────────────
 motor==3.6.0
-pymongo>=4.9,<4.10
+pymongo==4.9.2
 
 # ── Vector store (Qdrant Cloud, hybrid dense + sparse search) ──────────────────
-qdrant-client>=1.12.0
+qdrant-client==1.19.0
 
 # ── LLM (Groq) and HTTP (Gemini vision + embeddings) ───────────────────────────
 groq==1.5.0
 httpx==0.28.1
 
 # ── File storage (S3-compatible: Backblaze B2, Cloudflare R2, AWS S3) ─────────
-boto3>=1.35
+boto3==1.44.12
 
 # ── Authentication ─────────────────────────────────────────────────────────────
 pyjwt==2.10.1
@@ -27,18 +27,18 @@ argon2-cffi==23.1.0
 firebase-admin==6.6.0
 
 # ── Document parsing (light: no ML models) ────────────────────────────────────
-pdfplumber>=0.11.4        # PDF text + tables
-pypdfium2>=4.30           # PDF page rendering (scanned pages → vision OCR) and embedded images
-python-docx>=1.1.2        # Word (also used for the Word report export)
-python-pptx>=1.0.2        # PowerPoint
-lxml>=5.0.0               # HTML, XML
-extract-msg>=0.48.0       # Outlook .msg
-pillow>=11.1.0            # image resizing before the vision API
+pdfplumber==0.11.11        # PDF text + tables
+pypdfium2==5.15.2           # PDF page rendering (scanned pages → vision OCR) and embedded images
+python-docx==1.2.0        # Word (also used for the Word report export)
+python-pptx==1.0.2        # PowerPoint
+lxml==6.1.1               # HTML, XML
+extract-msg==0.56.0       # Outlook .msg
+pillow==13.0.0            # image resizing before the vision API
 
 # ── Spreadsheets ───────────────────────────────────────────────────────────────
-pandas>=2.2.0
-openpyxl>=3.1.0
-xlrd>=2.0.1
+pandas==3.0.5
+openpyxl==3.1.5
+xlrd==2.0.2
 
 # ── Configuration ──────────────────────────────────────────────────────────────
 pydantic==2.10.4
@@ -46,4 +46,4 @@ pydantic-settings==2.7.0
 email-validator==2.2.0
 
 # ── Report export (PDF) ────────────────────────────────────────────────────────
-reportlab>=4.2.5
+reportlab==5.0.0
