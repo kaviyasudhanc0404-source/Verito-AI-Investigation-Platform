@@ -123,3 +123,36 @@ alive** → **Enable workflow** (then **Run workflow**).
 
 Then **Actions** → **Keep services alive** → **Run workflow** → `all` once, and check that every line
 reads `OK`. Locally: `cd backend && python -m scripts.keepalive all` (reads `backend/.env`); `python -m scripts.keepalive --test-email` sends one test alert to check the Brevo setup.
+
+## 6. Weekly database backups (GitHub Actions)
+
+`.github/workflows/backup.yml` runs `backend/scripts/backup_db.py` every Sunday. It exports the
+MongoDB database (every collection except the `llm_cache` and `usage_events` caches) into one
+compressed file under `backups/mongodb/` in your **private** storage bucket and keeps the newest 8
+(about two months). Old backups are deleted with every stored version, so B2 stops charging for them.
+An empty export never replaces older backups, and a failed backup emails you through Brevo.
+The keep-alive workflow keeps this one enabled through GitHub's 60-day pause.
+
+**Setup.** Add these repository secrets next to the ones in section 5 (the same values as the API's
+`S3_*` settings):
+
+| Secret | Value |
+|---|---|
+| `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET` | the bucket, e.g. `https://s3.us-west-004.backblazeb2.com`, `us-west-004` |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | the application key (it needs read, write and delete on the bucket) |
+| `MONGODB_DATABASE` | only if the database is not called `verito` |
+
+`MONGODB_URI`, `BREVO_API_KEY` and `ALERT_EMAIL` are shared with section 5. Then **Actions** →
+**Back up the database** → **Run workflow** once and check the log ends with `Backup: saved …`.
+
+**Restore.** Restoring never touches the live database; it fills a new, empty one:
+
+```bash
+cd backend
+python -m scripts.backup_db list                                         # newest first
+python -m scripts.backup_db restore backups/mongodb/verito-<time>.jsonl.gz --into verito_restored --yes
+```
+
+Check the restored data in Atlas, then set `MONGODB_DATABASE=verito_restored` on the API and redeploy;
+the app recreates its indexes when it starts. Evidence files are not part of the backup: they stay in
+the bucket under their own keys.

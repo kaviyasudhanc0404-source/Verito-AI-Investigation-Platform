@@ -19,25 +19,20 @@ Settings (GitHub repository secrets; for a local run they are read from backend/
   QDRANT_URL, QDRANT_API_KEY      the Qdrant Cloud cluster
   MONGODB_URI                     the MongoDB Atlas connection string
   BACKEND_URL                     the deployed API, e.g. https://<your-api>.fastapicloud.dev
-  BREVO_API_KEY, ALERT_EMAIL      Brevo key, and where alerts go
-  BREVO_SENDER_EMAIL              optional verified Brevo sender (defaults to ALERT_EMAIL)
+  BREVO_API_KEY, ALERT_EMAIL      alerts (see scripts/notify.py)
   LAST_COMMIT_AT                  set by the workflow: the latest commit's Unix time
 """
 
 from __future__ import annotations
 
-import json
-import os
 import sys
 import time
-import urllib.error
-import urllib.request
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Callable
 
+from scripts.notify import TIMEOUT, env, load_local_env, request_json, run_log_link, send_email
+
 REMIND_AFTER_DAYS = 50          # GitHub pauses scheduled workflows at 60
-TIMEOUT = 30                    # seconds per request
 BACKEND_TIMEOUT = 90            # a scaled-to-zero API needs time to wake
 
 
@@ -48,41 +43,6 @@ class Result:
     detail: str
 
 
-# ── Settings ─────────────────────────────────────────────────────────────────
-
-def _load_local_env() -> None:
-    """For a local run: fill missing settings from backend/.env (GitHub passes them as env vars)."""
-    path = Path(__file__).resolve().parents[1] / ".env"
-    if not path.is_file():
-        return
-    for line in path.read_text(encoding="utf-8-sig").splitlines():
-        key, sep, value = line.partition("=")
-        key = key.strip()
-        if sep and key and not key.startswith("#") and key not in os.environ:
-            os.environ[key] = value.strip().strip('"').strip("'")
-
-
-def env(name: str) -> str:
-    return os.environ.get(name, "").strip()
-
-
-# ── HTTP (standard library only) ─────────────────────────────────────────────
-
-def _request(method: str, url: str, *, headers: dict | None = None, body: dict | None = None,
-             timeout: int = TIMEOUT) -> dict:
-    data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(url, data=data, method=method, headers={
-        "Accept": "application/json", **({"Content-Type": "application/json"} if data else {}), **(headers or {})})
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as res:
-            raw = res.read()
-    except urllib.error.HTTPError as exc:
-        raise RuntimeError(f"HTTP {exc.code} from {url.split('?')[0]}") from None
-    except (urllib.error.URLError, TimeoutError) as exc:
-        raise RuntimeError(f"no response from {url.split('?')[0]} ({getattr(exc, 'reason', exc)})") from None
-    return json.loads(raw) if raw.strip() else {}
-
-
 # ── Checks (read-only) ───────────────────────────────────────────────────────
 
 def check_qdrant() -> str:
@@ -91,11 +51,11 @@ def check_qdrant() -> str:
     if not url or not key:
         raise LookupError("QDRANT_URL / QDRANT_API_KEY not set")
     headers = {"api-key": key}
-    names = [c["name"] for c in _request("GET", f"{url}/collections", headers=headers)["result"]["collections"]]
+    names = [c["name"] for c in request_json("GET", f"{url}/collections", headers=headers)["result"]["collections"]]
     if not names:
         return "reachable (no collections yet)"
     name = next((n for n in names if n.startswith("verito")), names[0])
-    _request("POST", f"{url}/collections/{name}/points/scroll", headers=headers,
+    request_json("POST", f"{url}/collections/{name}/points/scroll", headers=headers,
              body={"limit": 1, "with_payload": False, "with_vector": False})
     return f"reachable, {len(names)} collection(s)"
 
@@ -109,7 +69,7 @@ def check_backend() -> str:
     last = ""
     for attempt in range(2):                     # the first call may only wake a sleeping instance
         try:
-            health = _request("GET", f"{url}/health", timeout=BACKEND_TIMEOUT)
+            health = request_json("GET", f"{url}/health", timeout=BACKEND_TIMEOUT)
             return f"healthy (storage: {health.get('storage', '?')}, version {health.get('version', '?')})"
         except RuntimeError as exc:
             last = str(exc)
@@ -161,7 +121,7 @@ def commit_reminder(days: float | None) -> str:
             "Make any commit, or open GitHub → Actions → Keep services alive → Run workflow.")
 
 
-# ── Brevo email ──────────────────────────────────────────────────────────────
+# ── Alert ─────────────────────────────────────────────────────────────────
 
 def compose(results: list[Result], reminder: str) -> tuple[str, str] | None:
     """(subject, text) for the alert, or None when there is nothing to report."""
@@ -177,31 +137,17 @@ def compose(results: list[Result], reminder: str) -> tuple[str, str] | None:
     if reminder:
         lines += ["", reminder] if lines else [reminder]
     lines += ["", "All results:"] + [f"  - {r.name}: {r.status} — {r.detail}" for r in results]
-    repo = env("GITHUB_REPOSITORY")
-    if repo and env("GITHUB_RUN_ID"):
-        lines += ["", f"Run log: https://github.com/{repo}/actions/runs/{env('GITHUB_RUN_ID')}"]
+    if link := run_log_link():
+        lines += ["", link]
     subject = ("Verito monitor: " + ", ".join(r.name for r in failed) + " failed") if failed \
         else "Verito monitor: make a commit to keep the checks running"
     return subject, "\n".join(lines)
 
 
-def send_email(subject: str, text: str) -> str:
-    key, to = env("BREVO_API_KEY"), env("ALERT_EMAIL")
-    if not key or not to:
-        return "not sent (BREVO_API_KEY / ALERT_EMAIL not set)"
-    sender = env("BREVO_SENDER_EMAIL") or to
-    html = "<pre style=\"font:14px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap\">" + \
-        text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;") + "</pre>"
-    _request("POST", "https://api.brevo.com/v3/smtp/email", headers={"api-key": key}, body={
-        "sender": {"name": "Verito monitor", "email": sender}, "to": [{"email": to}],
-        "subject": subject, "textContent": text, "htmlContent": html})
-    return f"sent to {to.split('@')[0][:2]}…@{to.split('@')[-1]}"
-
-
 # ── Main ─────────────────────────────────────────────────────────────────────
 
 def main(argv: list[str]) -> int:
-    _load_local_env()
+    load_local_env()
     if argv == ["--test-email"]:                    # confirm the Brevo setup without waiting for a failure
         try:
             print("Test email:", send_email("Verito monitor: test email",

@@ -1,0 +1,44 @@
+# Weekly MongoDB backup into the private storage bucket (backups/mongodb/, newest 8 kept).
+# See backend/scripts/backup_db.py; secrets: DEPLOYMENT.md, section 6. The keep-alive workflow keeps
+# this one enabled through GitHub's 60-day pause.
+name: Back up the database
+
+on:
+  schedule:
+    - cron: "29 2 * * 0"       # Sundays, 02:29 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: backup
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install the database and storage clients (the app's pinned versions)
+        working-directory: backend
+        run: pip install --quiet $(grep -E '^(pymongo|boto3|pydantic-settings)==' requirements.txt)
+
+      - name: Back up
+        working-directory: backend
+        env:
+          MONGODB_URI: ${{ secrets.MONGODB_URI }}
+          MONGODB_DATABASE: ${{ secrets.MONGODB_DATABASE }}
+          S3_ENDPOINT: ${{ secrets.S3_ENDPOINT }}
+          S3_REGION: ${{ secrets.S3_REGION }}
+          S3_BUCKET: ${{ secrets.S3_BUCKET }}
+          S3_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY_ID }}
+          S3_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
+          BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
+          BREVO_SENDER_EMAIL: ${{ secrets.BREVO_SENDER_EMAIL }}
+          ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
+        run: python -m scripts.backup_db

@@ -116,6 +116,13 @@ class S3Storage:
             if objects:
                 self.client.delete_objects(Bucket=self.bucket, Delete={"Objects": objects, "Quiet": True})
 
+    def list_keys(self, prefix: str) -> list[dict]:
+        """The current files under a prefix: [{"key", "size"}] (used by scripts/backup_db)."""
+        paginator = self.client.get_paginator("list_objects_v2")
+        return [{"key": item["Key"], "size": item["Size"]}
+                for page in paginator.paginate(Bucket=self.bucket, Prefix=prefix)
+                for item in page.get("Contents", [])]
+
     def versions(self, prefix: str) -> int:
         """How many stored versions remain under a prefix (used by scripts/check_storage)."""
         page = self.client.list_object_versions(Bucket=self.bucket, Prefix=prefix)

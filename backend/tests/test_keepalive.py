@@ -17,7 +17,7 @@ def clean_env(monkeypatch):
     for name in ("QDRANT_URL", "QDRANT_API_KEY", "MONGODB_URI", "BACKEND_URL", "BREVO_API_KEY",
                  "ALERT_EMAIL", "BREVO_SENDER_EMAIL", "LAST_COMMIT_AT", "GITHUB_REPOSITORY", "GITHUB_RUN_ID"):
         monkeypatch.setenv(name, "")
-    monkeypatch.setattr(keepalive, "_load_local_env", lambda: None)
+    monkeypatch.setattr(keepalive, "load_local_env", lambda: None)
     sent: list = []
     monkeypatch.setattr(keepalive, "send_email", lambda subject, text: sent.append((subject, text)) or "sent")
     return sent

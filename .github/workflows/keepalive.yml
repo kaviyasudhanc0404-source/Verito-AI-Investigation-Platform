@@ -16,7 +16,7 @@ on:
 
 permissions:
   contents: read
-  actions: write               # lets the last step keep this scheduled workflow enabled
+  actions: write               # lets the last step keep the scheduled workflows enabled
 
 concurrency: keepalive
 
@@ -56,9 +56,12 @@ jobs:
           python -m scripts.keepalive $checks
 
       # GitHub pauses scheduled workflows in public repositories after 60 days without commits.
-      # Re-enabling it through the API on every run keeps it active; the script's day-50 email is the backup.
-      - name: Keep this workflow enabled
+      # Re-enabling them through the API on every run keeps them active; the script's day-50 email is the backup.
+      - name: Keep the scheduled workflows enabled
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh api --method PUT "repos/${{ github.repository }}/actions/workflows/keepalive.yml/enable"
+        run: |
+          for workflow in keepalive.yml backup.yml; do
+            gh api --method PUT "repos/${{ github.repository }}/actions/workflows/$workflow/enable"
+          done
