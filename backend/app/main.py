@@ -19,6 +19,10 @@ from app.database.mongodb import connect, disconnect, ensure_indexes
 settings = get_settings()
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
+# A misconfigured production server stops here, loudly, instead of losing uploads later.
+if settings.is_production and (problems := settings.production_problems()):
+    raise RuntimeError("Unsafe production settings:\n  - " + "\n  - ".join(problems))
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -37,13 +41,15 @@ app = FastAPI(
     description="AI Investigation Platform — Backend API",
     version="2.0.0",
     lifespan=lifespan,
+    # The interactive API docs list every endpoint: available while developing, hidden in production.
+    **({"docs_url": None, "redoc_url": None, "openapi_url": None} if settings.is_production else {}),
 )
 
 # ── CORS ──────────────────────────────────────────────────────────────────────
+DEV_ORIGINS = [] if settings.is_production else ["http://localhost:3000", "http://localhost:5173"]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[o.strip().rstrip("/") for o in settings.frontend_url.split(",") if o.strip()]
-    + ["http://localhost:3000", "http://localhost:5173"],
+    allow_origins=[o.strip().rstrip("/") for o in settings.frontend_url.split(",") if o.strip()] + DEV_ORIGINS,
     allow_origin_regex=settings.cors_origin_regex or None,     # e.g. Vercel preview deployments
     allow_credentials=True,
     allow_methods=["*"],

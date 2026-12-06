@@ -105,6 +105,25 @@ class Settings(BaseSettings):
     # Read-only report links
     share_max_days: int = 30
 
+    # Deployment — "production" hides the API docs, drops the localhost CORS origins and refuses
+    # to start with settings that would lose data or weaken sign-in (see production_problems).
+    environment: str = "development"
+
+    @property
+    def is_production(self) -> bool:
+        return self.environment.strip().lower() == "production"
+
+    def production_problems(self) -> list[str]:
+        """Settings that are fine on a laptop but unsafe on a public server."""
+        problems = []
+        if self.storage_backend != "s3" or not self.s3_bucket:
+            problems.append('STORAGE_BACKEND must be "s3" with S3_BUCKET set: the server disk is temporary')
+        if len(self.jwt_secret) < 32:
+            problems.append("JWT_SECRET must be at least 32 characters (e.g. 64 random hex digits)")
+        if "localhost" in self.frontend_url or "127.0.0.1" in self.frontend_url:
+            problems.append("FRONTEND_URL must be the deployed site, not localhost")
+        return problems
+
 
     model_config = SettingsConfigDict(
         env_file=BACKEND_DIR / ".env",

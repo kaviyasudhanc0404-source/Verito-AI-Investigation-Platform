@@ -45,6 +45,7 @@ fastapi cloud env set --secret QDRANT_API_KEY "…"
 fastapi cloud env set --secret FIREBASE_PROJECT_ID "…"
 fastapi cloud env set --secret FIREBASE_CLIENT_EMAIL "…"
 fastapi cloud env set --secret FIREBASE_PRIVATE_KEY "-----BEGIN PRIVATE KEY-----\n…"
+fastapi cloud env set ENVIRONMENT "production"   # hides /docs; refuses unsafe settings at start-up
 fastapi cloud env set STORAGE_BACKEND "s3"
 fastapi cloud env set S3_ENDPOINT "https://s3.us-west-004.backblazeb2.com"
 fastapi cloud env set S3_REGION "us-west-004"
