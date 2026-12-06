@@ -14,6 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import auth, investigations, evidence, agents, reports, chat, shares, usage
 from app.core.config import get_settings
+from app.core.monitoring import init_monitoring
 from app.database.mongodb import connect, disconnect, ensure_indexes
 
 settings = get_settings()
@@ -22,6 +23,9 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 # A misconfigured production server stops here, loudly, instead of losing uploads later.
 if settings.is_production and (problems := settings.production_problems()):
     raise RuntimeError("Unsafe production settings:\n  - " + "\n  - ".join(problems))
+
+VERSION = "2.0.0"
+init_monitoring(settings, release=VERSION)
 
 
 @asynccontextmanager
@@ -39,7 +43,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(
     title="VERITO API",
     description="AI Investigation Platform — Backend API",
-    version="2.0.0",
+    version=VERSION,
     lifespan=lifespan,
     # The interactive API docs list every endpoint: available while developing, hidden in production.
     **({"docs_url": None, "redoc_url": None, "openapi_url": None} if settings.is_production else {}),

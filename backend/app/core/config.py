@@ -109,6 +109,9 @@ class Settings(BaseSettings):
     # to start with settings that would lose data or weaken sign-in (see production_problems).
     environment: str = "development"
 
+    # Crash reports (Sentry); empty = off. See core/monitoring.py for what is never sent.
+    sentry_dsn: str = ""
+
     @property
     def is_production(self) -> bool:
         return self.environment.strip().lower() == "production"

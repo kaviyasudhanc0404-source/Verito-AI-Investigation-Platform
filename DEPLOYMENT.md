@@ -56,6 +56,7 @@ fastapi cloud env set FRONTEND_URL "https://<your-app>.vercel.app"
 fastapi cloud env set CORS_ORIGIN_REGEX "https://<your-app>-.*\.vercel\.app"
 fastapi cloud env set SAMPLE_CASE_ID "<id printed by publish_sample_case>"
 fastapi cloud env set UNLIMITED_EMAILS "<your sign-in email>"     # no daily limits for you
+fastapi cloud env set SENTRY_DSN "https://…ingest.sentry.io/…"    # optional crash reports (see below)
 fastapi deploy           # env changes apply on the next deployment
 ```
 
@@ -75,10 +76,19 @@ Re-publishing keeps the previous template while any user's sample copy still rea
 2. Add these environment variables (Production and Preview):
    - `VITE_API_BASE_URL` = `https://<your-api>.fastapicloud.dev/api`
    - `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID`
+   - optional: `VITE_SENTRY_DSN` (crash reports, see below), `VITE_CONTACT_EMAIL` (shown on the privacy page)
 3. Deploy.
 4. In **Firebase → Authentication → Settings → Authorized domains**, add `<your-app>.vercel.app`. Google sign-in needs this.
 
 Uploads go straight from the browser to the API, never through Vercel, so Vercel's 4.5 MB request limit does not apply.
+
+### Crash reports (optional, Sentry)
+
+Create a free Sentry account with two projects, **FastAPI** and **React**, and set their DSNs as
+`SENTRY_DSN` (API) and `VITE_SENTRY_DSN` (Vercel). Without them nothing is loaded or sent.
+Reports carry the error and where it happened, never case data: no user details, cookies, headers,
+request bodies, query strings, AI prompts, stack-frame variables or console output, and share-link
+tokens are masked (`backend/app/core/monitoring.py`, `verito_frontend/src/lib/error-reporting.ts`).
 
 ## 4. What free plans mean in practice
 

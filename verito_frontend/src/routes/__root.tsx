@@ -10,7 +10,7 @@ import {
 import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
-import { reportApplicationError } from "../lib/error-reporting";
+import { reportApplicationError, startErrorReporting } from "../lib/error-reporting";
 import { AgentField } from "../components/AgentField";
 
 /** A case-file sheet with a rubber stamp, shared by the 404 and error screens. */
@@ -154,6 +154,7 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  useEffect(startErrorReporting, []);
   return (
     <QueryClientProvider client={queryClient}>
       <AgentField />
