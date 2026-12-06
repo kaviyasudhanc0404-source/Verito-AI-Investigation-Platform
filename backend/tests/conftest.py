@@ -129,3 +129,44 @@ def conflicts_case() -> Case:
 @pytest.fixture(scope="session")
 def hr_case() -> Case:
     return Case.build(load_docs("hr"))
+
+
+class FakeEvents:
+    """The parts of the usage_events collection the throttle and allowances use, in memory."""
+
+    def __init__(self):
+        self.docs = []
+
+    def _match(self, query):
+        def ok(doc):
+            for key, want in query.items():
+                value = doc
+                for part in key.split("."):
+                    value = value.get(part) if isinstance(value, dict) else None
+                if isinstance(want, dict) and "$gte" in want:
+                    if value is None or value < want["$gte"]:
+                        return False
+                elif value != want:
+                    return False
+            return True
+        return [d for d in self.docs if ok(d)]
+
+    async def count_documents(self, query):
+        return len(self._match(query))
+
+    async def find_one(self, query, sort=None):
+        found = sorted(self._match(query), key=lambda d: d["at"])
+        return found[0] if found else None
+
+    async def insert_one(self, doc):
+        self.docs.append(doc)
+
+
+@pytest.fixture(autouse=True)
+def usage_events():
+    """Every test gets an in-memory usage_events (a test can still patch its own)."""
+    from unittest.mock import patch
+
+    fake = FakeEvents()
+    with patch("app.database.collections.usage_events", return_value=fake):
+        yield fake

@@ -87,6 +87,7 @@ Uploads go straight from the browser to the API, never through Vercel, so Vercel
 - **AI quotas.** One run is capped at `RUN_TOKEN_BUDGET` (150k tokens). When the budget runs low, the orchestrator skips the optional agents and says so. Gemini vision falls back to the models in `GEMINI_FALLBACK_MODELS` when one is overloaded.
 - **Fair use.** Every visitor shares your free Groq and Gemini quotas, so each account gets `MAX_RUNS_PER_DAY` investigation runs (3) and `MAX_QUESTIONS_PER_DAY` Ask Verito questions (40) in any 24 hours. The UI shows what is left and when more becomes available. Accounts in `UNLIMITED_EMAILS` are exempt. Set a limit to 0 to switch it off.
 - **Storage.** Each case is limited to `MAX_CASE_UPLOAD_MB` (50 MB, 20 MB per file) and each account to `MAX_USER_STORAGE_MB` (200 MB), to protect the 10 GB B2 allowance. Sample-case files are stored once and don't count.
+- **Sign-in protection.** After 8 wrong passwords for one email in 15 minutes, sign-in for that email pauses until the window passes (also 30 failures per address, 5 sign-ups per address per hour). See `app/services/throttle.py`.
 - **Shared links.** Read-only report links expire after at most `SHARE_MAX_DAYS` (30) days, and MongoDB removes them automatically.
 - Vercel Hobby is for non-commercial use. A portfolio project qualifies.
 

@@ -6,7 +6,7 @@ Use `Depends(get_current_user)` in any protected route, and
 `Depends(get_owned_investigation)` in routes with an {investigation_id} path parameter.
 """
 
-from fastapi import Depends
+from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.exceptions import ForbiddenException, NotFoundException, UnauthorizedException
@@ -59,3 +59,9 @@ async def get_owned_investigation(
     if inv["user_id"] != current_user["_id"]:
         raise ForbiddenException("You do not have access to this investigation.")
     return inv
+
+
+def client_ip(request: Request) -> str:
+    """The caller's address as the hosting proxy reports it (first X-Forwarded-For entry)."""
+    forwarded = request.headers.get("x-forwarded-for", "")
+    return forwarded.split(",")[0].strip() or (request.client.host if request.client else "")
