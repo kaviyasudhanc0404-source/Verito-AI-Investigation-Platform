@@ -1,11 +1,12 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { Link } from "@tanstack/react-router";
 import { Pencil, X } from "lucide-react";
 import { CaseLoader } from "./CaseLoader";
 import { DateField, Field, PhoneField, SelectField } from "./Field";
 import { authApi, USER_ROLES, type ProfileUpdate, type UserResponse } from "@/lib/api";
-import { setUser, type StoredUser } from "@/lib/auth-store";
+import { clearToken, setUser, type StoredUser } from "@/lib/auth-store";
 import { countryByCode, joinPhone, splitPhone } from "@/lib/countries";
 import { messageOf, toast } from "@/lib/toast";
 import { initialsOf } from "@/lib/utils";
@@ -141,6 +142,7 @@ export function ProfileDialog({
           <div className="min-h-0 flex-1 space-y-8 overflow-y-auto px-6 py-6 sidebar-scrollbar">
             <Particulars profile={profile} onSaved={saved} />
             <Password profile={profile} onSaved={saved} />
+            <DeleteAccount profile={profile} />
           </div>
         )}
       </motion.div>
@@ -451,6 +453,121 @@ function Password({
   );
 }
 
+// ── Delete account: everything, permanently ──────────────────────────────────
+
+const DELETED = [
+  "Every case, its evidence files and its search index",
+  "Reports, Ask Verito conversations, activity logs and shared links",
+  "Your profile and sign-in",
+];
+
+function DeleteAccount({ profile }: { profile: UserResponse }) {
+  const hasPassword = profile.has_password !== false;
+  const [open, setOpen] = useState(false);
+  const [confirm, setConfirm] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const matches = confirm.trim().toLowerCase() === profile.email.toLowerCase();
+
+  const close = () => {
+    setOpen(false);
+    setConfirm("");
+    setPassword("");
+    setError(null);
+  };
+
+  const remove = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!matches) return setError("Type your email address exactly as shown to confirm.");
+    setBusy(true);
+    setError(null);
+    try {
+      await authApi.deleteAccount(confirm.trim(), hasPassword ? password : undefined);
+      clearToken();
+      toast.success("Your account and all its data have been deleted.");
+      window.setTimeout(() => window.location.assign("/"), 1200);
+    } catch (err) {
+      setError(messageOf(err, "Your account could not be deleted. Please try again."));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Section
+      title="Delete account"
+      note={
+        open
+          ? "This cannot be undone."
+          : "Permanently delete your account and everything stored for it."
+      }
+      action={
+        !open && (
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            className="rounded-full border border-[color:var(--thread)]/45 px-3.5 py-1.5 text-xs font-medium text-[color:var(--thread-glow)] transition hover:bg-[color:var(--thread)]/10"
+          >
+            Delete account…
+          </button>
+        )
+      }
+    >
+      {open && (
+        <form
+          onSubmit={remove}
+          className="space-y-4 rounded-2xl border border-[color:var(--thread)]/30 bg-[color:var(--thread)]/[0.05] p-4"
+        >
+          <div>
+            <p className="text-[13px] font-medium text-foreground/85">This permanently deletes:</p>
+            <ul className="mt-1.5 space-y-1 text-[13px] text-foreground/60">
+              {DELETED.map((item) => (
+                <li key={item} className="flex gap-2">
+                  <span className="mt-[9px] h-px w-2.5 shrink-0 bg-[color:var(--thread-glow)]" />
+                  {item}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2 text-[12px] text-foreground/45">
+              Download any reports you want to keep first.{" "}
+              <Link to="/privacy" className="underline underline-offset-2 hover:text-foreground">
+                How we handle your data
+              </Link>
+            </p>
+          </div>
+          <Field
+            label="Type your email to confirm"
+            placeholder={profile.email}
+            autoComplete="off"
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+            autoFocus
+            required
+          />
+          {hasPassword && (
+            <Field
+              label="Password"
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+          )}
+          <Problem text={error} />
+          <Actions
+            onCancel={close}
+            busy={busy}
+            submit="Delete everything permanently"
+            busyText="Deleting…"
+            danger
+          />
+        </form>
+      )}
+    </Section>
+  );
+}
+
 // ── Shared pieces ────────────────────────────────────────────────────────────
 
 function Section({
@@ -511,18 +628,29 @@ function Actions({
   busy,
   submit,
   busyText,
+  danger = false,
 }: {
   onCancel: () => void;
   busy: boolean;
   submit: string;
   busyText: string;
+  /** A destructive action: red instead of the primary style. */
+  danger?: boolean;
 }) {
   return (
-    <div className="flex items-center justify-end gap-2 pt-1">
+    <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
       <button type="button" onClick={onCancel} disabled={busy} className="btn-ghost">
         Cancel
       </button>
-      <button type="submit" disabled={busy} className="btn-primary">
+      <button
+        type="submit"
+        disabled={busy}
+        className={
+          danger
+            ? "rounded-full bg-[color:var(--thread)] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[color:var(--thread-glow)] disabled:opacity-50"
+            : "btn-primary"
+        }
+      >
         {busy ? busyText : submit}
       </button>
     </div>

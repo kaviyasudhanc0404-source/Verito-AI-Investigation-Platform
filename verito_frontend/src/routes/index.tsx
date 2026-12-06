@@ -102,6 +102,9 @@ function Footer() {
           <Link to="/auth" className="hover:text-foreground">
             Sign in
           </Link>
+          <Link to="/privacy" className="hover:text-foreground">
+            Privacy
+          </Link>
         </nav>
         <div className="font-mono text-[10.5px] tracking-[0.24em] text-foreground/35">
           © {new Date().getFullYear()} VERITO

@@ -116,6 +116,12 @@ class VerifyPasswordRequest(BaseModel):
     password: str
 
 
+class DeleteAccountRequest(BaseModel):
+    """The user types their email to confirm; an account with a password also gives it."""
+    confirm: str
+    password: str | None = None
+
+
 class UserResponse(BaseModel):
     user_id: str
     name: str

@@ -4,6 +4,7 @@ services/auth_service.py
 Business logic for authentication: signup, login, Google login.
 """
 
+import logging
 from typing import Optional
 
 import firebase_admin
@@ -180,6 +181,18 @@ async def update_profile(
     if updates:
         await collections.users().update_one({"_id": user["_id"]}, {"$set": updates})
     return {**user, **updates}
+
+
+def delete_google_user(google_uid: str) -> None:
+    """Remove the Firebase sign-in record of a deleted account. A failure is only logged:
+    the Verito account and its data are what matter, and Firebase keeps no case data."""
+    try:
+        _init_firebase()
+        firebase_auth.delete_user(google_uid)
+    except firebase_auth.UserNotFoundError:
+        pass
+    except Exception:
+        logging.getLogger(__name__).warning("Could not delete the Firebase user of a deleted account")
 
 
 async def get_user_by_id(user_id: str) -> Optional[dict]:

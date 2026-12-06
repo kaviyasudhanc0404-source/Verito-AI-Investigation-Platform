@@ -22,7 +22,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
 
 from app.agents.base import AGENT_IDS
-from app.core.exceptions import BadRequestException, ServiceException
+from app.core.exceptions import BadRequestException
 from app.database import collections
 from app.dependencies.auth import get_current_user, get_owned_investigation
 from app.schemas.agent import AgentRunResponse
@@ -38,7 +38,7 @@ from app.schemas.investigation import (
     UpdateInvestigationRequest,
 )
 from app.schemas.report import ReportResponse
-from app.services import activity, investigation_service, sample_case, usage, vector_store
+from app.services import activity, investigation_service, sample_case, usage
 from app.services.evidence_service import get_evidence_for_investigation
 from app.services.report_service import get_report
 from app.workflows import pipeline, runs
@@ -138,16 +138,7 @@ async def delete_investigation(inv: dict = Depends(get_owned_investigation)) -> 
     """Delete an investigation, its vectors, stored files and all related MongoDB data."""
     if runs.run_state(inv) == "running":
         raise BadRequestException("Stop the running investigation before deleting the case.")
-    try:
-        import asyncio
-
-        await asyncio.to_thread(vector_store.delete_investigation_chunks, inv["_id"], inv["user_id"])
-    except Exception as exc:
-        # Keep MongoDB metadata so the deletion can be retried without orphaning vectors.
-        raise ServiceException(
-            "Could not delete this investigation's Qdrant chunks. No records were removed; please retry."
-        ) from exc
-    await investigation_service.delete_investigation(inv["_id"], inv["user_id"])
+    await investigation_service.delete_case(inv)
 
 
 # ── Run controls ──────────────────────────────────────────────────────────────

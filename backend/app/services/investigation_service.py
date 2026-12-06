@@ -4,6 +4,7 @@ services/investigation_service.py
 CRUD operations for investigations in MongoDB.
 """
 
+import asyncio
 import shutil
 from pathlib import Path
 from typing import Optional
@@ -122,6 +123,23 @@ async def _delete_stored_files(user_id: str, investigation_id: str, evidence_doc
         raise ServiceException("Could not delete this case's files from storage. Nothing else was removed; "
                                "please retry.") from exc
     _delete_investigation_uploads(user_id, investigation_id, evidence_docs)
+
+
+async def delete_case(inv: dict) -> None:
+    """
+    Delete a case everywhere: its Qdrant vectors first (if that fails nothing else is removed,
+    so the delete can be retried without orphaning vectors), then its files and records.
+    Used by the case's own delete and by account deletion.
+    """
+    from app.services import vector_store
+
+    try:
+        await asyncio.to_thread(vector_store.delete_investigation_chunks, inv["_id"], inv["user_id"])
+    except Exception as exc:
+        raise ServiceException(
+            "Could not delete this investigation's Qdrant chunks. No records were removed; please retry."
+        ) from exc
+    await delete_investigation(inv["_id"], inv["user_id"])
 
 
 async def delete_investigation(investigation_id: str, user_id: str) -> None:

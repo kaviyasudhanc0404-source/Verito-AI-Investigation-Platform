@@ -166,6 +166,10 @@ export const authApi = {
   /** Resolves when `password` is the current one; rejects with "Current password is incorrect." */
   verifyPassword: (password: string) =>
     request<void>("POST", "/auth/me/verify-password", { password }),
+
+  /** Permanently delete the account and everything stored for it. */
+  deleteAccount: (confirm: string, password?: string) =>
+    request<void>("DELETE", "/auth/me", { confirm, password }),
 };
 
 // ── Investigations ─────────────────────────────────────────────────────────────

@@ -299,6 +299,12 @@ function AuthPage() {
               {mode === "login" ? "Create an account" : "Sign in"}
             </button>
           </p>
+          <p className="mt-3 text-center text-xs text-foreground/40">
+            How we handle your data:{" "}
+            <Link to="/privacy" className="underline underline-offset-2 hover:text-foreground">
+              privacy notice
+            </Link>
+          </p>
         </motion.div>
       </main>
     </div>

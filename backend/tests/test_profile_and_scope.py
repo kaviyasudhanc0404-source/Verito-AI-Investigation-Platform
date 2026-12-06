@@ -126,3 +126,66 @@ async def test_each_runs_tokens_are_recorded_for_the_usage_panel():
     doc = events.insert_one.await_args.args[0]
     assert events.insert_one.await_count == 1
     assert (doc["user_id"], doc["kind"], doc["amount"]) == ("u1", "tokens", 48_200)
+
+
+# ── Account deletion ─────────────────────────────────────────────────────────
+
+def _store(cases):
+    """Patches for the collections account deletion touches; returns them for assertions."""
+    found = MagicMock()
+    found.to_list = AsyncMock(return_value=cases)
+    stores = {name: MagicMock() for name in ("investigations", "chat_messages", "usage_events", "users")}
+    stores["investigations"].find = MagicMock(return_value=found)
+    for name in ("chat_messages", "usage_events"):
+        stores[name].delete_many = AsyncMock()
+    stores["users"].delete_one = AsyncMock()
+    return stores
+
+
+@pytest.mark.asyncio
+async def test_deleting_an_account_removes_every_case_then_the_user():
+    from app.services import account_service
+
+    user = {"_id": "usr_1", "email": "A@x.io", "google_uid": "g-1"}
+    stores = _store([{"_id": "inv_a", "user_id": "usr_1"}, {"_id": "inv_b", "user_id": "usr_1"}])
+    with patch("app.database.collections.investigations", return_value=stores["investigations"]), \
+            patch("app.database.collections.chat_messages", return_value=stores["chat_messages"]), \
+            patch("app.database.collections.usage_events", return_value=stores["usage_events"]), \
+            patch("app.database.collections.users", return_value=stores["users"]), \
+            patch("app.services.investigation_service.delete_case", new=AsyncMock()) as delete_case, \
+            patch("app.services.auth_service.delete_google_user") as delete_google:
+        await account_service.delete_account(user)
+    assert [c.args[0]["_id"] for c in delete_case.await_args_list] == ["inv_a", "inv_b"]
+    delete_google.assert_called_once_with("g-1")
+    stores["users"].delete_one.assert_awaited_once_with({"_id": "usr_1"})
+    usage_filter = stores["usage_events"].delete_many.await_args.args[0]
+    assert {"key.email": "a@x.io"} in usage_filter["$or"]
+
+
+@pytest.mark.asyncio
+async def test_a_running_investigation_blocks_account_deletion():
+    from app.services import account_service
+
+    stores = _store([{"_id": "inv_a", "user_id": "usr_1", "run": {"status": "running", "heartbeat_at": None}}])
+    with patch("app.database.collections.investigations", return_value=stores["investigations"]), \
+            patch("app.workflows.runs.run_state", return_value="running"), \
+            patch("app.services.investigation_service.delete_case", new=AsyncMock()) as delete_case:
+        with pytest.raises(BadRequestException, match="Stop the running investigation"):
+            await account_service.delete_account({"_id": "usr_1", "email": "a@x.io"})
+    delete_case.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_account_deletion_needs_the_email_and_the_password():
+    from app.api.auth import delete_me
+    from app.schemas.auth import DeleteAccountRequest
+
+    user = {"_id": "usr_1", "email": "a@x.io", "password_hash": hash_password("right-pass-1")}
+    with patch("app.services.account_service.delete_account", new=AsyncMock()) as delete_account:
+        with pytest.raises(BadRequestException, match="Type your email"):
+            await delete_me(DeleteAccountRequest(confirm="someone@else.io", password="right-pass-1"), user)
+        with pytest.raises(BadRequestException, match="incorrect"):
+            await delete_me(DeleteAccountRequest(confirm="a@x.io", password="wrong-pass"), user)
+        delete_account.assert_not_awaited()
+        await delete_me(DeleteAccountRequest(confirm=" A@X.io ", password="right-pass-1"), user)
+        delete_account.assert_awaited_once_with(user)

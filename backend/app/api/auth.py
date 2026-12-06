@@ -8,8 +8,10 @@ from contextlib import nullcontext
 
 from fastapi import APIRouter, Depends
 
+from app.core.exceptions import BadRequestException
 from app.dependencies.auth import client_ip, get_current_user
 from app.schemas.auth import (
+    DeleteAccountRequest,
     GoogleLoginRequest,
     LoginRequest,
     SignupRequest,
@@ -18,7 +20,7 @@ from app.schemas.auth import (
     UserResponse,
     VerifyPasswordRequest,
 )
-from app.services import auth_service, throttle
+from app.services import account_service, auth_service, throttle
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -75,3 +77,14 @@ async def verify_password(body: VerifyPasswordRequest, current_user: dict = Depe
     """Check the current password before the profile form offers a new one."""
     async with throttle.guard("password", user=current_user["_id"]):
         auth_service.check_password(current_user, body.password)
+
+
+@router.delete("/me", status_code=204)
+async def delete_me(body: DeleteAccountRequest, current_user: dict = Depends(get_current_user)) -> None:
+    """Permanently delete the account and everything stored for it (account_service)."""
+    if body.confirm.strip().lower() != current_user["email"].lower():
+        raise BadRequestException("Type your email address exactly as shown to confirm.")
+    if current_user.get("password_hash"):
+        async with throttle.guard("password", user=current_user["_id"]):
+            auth_service.check_password(current_user, body.password or "")
+    await account_service.delete_account(current_user)
