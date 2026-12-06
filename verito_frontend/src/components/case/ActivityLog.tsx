@@ -122,7 +122,7 @@ export function ActivityLog({
           ) : (
             <button
               onClick={() => setConfirming(true)}
-              className="ml-auto rounded-full px-2.5 py-1 text-[11px] font-medium normal-case tracking-normal text-foreground/45 transition hover:bg-white/5 hover:text-foreground"
+              className="ml-auto rounded-full px-2.5 py-1 text-[11px] font-medium normal-case tracking-normal text-foreground/45 transition hover:bg-white/5 hover:text-foreground max-md:min-h-[34px] max-md:px-3"
               title="Permanently delete this case's activity log"
             >
               Clear

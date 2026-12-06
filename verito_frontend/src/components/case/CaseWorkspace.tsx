@@ -87,12 +87,12 @@ function StageRail({
         {stages.map((s, i) => {
           const on = view === s.id;
           return (
-            <li key={s.id} className={`flex min-w-0 items-center sm:flex-1 ${on ? "flex-1" : ""}`}>
+            <li key={s.id} className={`flex min-w-0 items-center lg:flex-1 ${on ? "flex-1" : ""}`}>
               <button
                 onClick={() => onTab(s.id)}
                 disabled={s.disabled}
                 aria-current={on ? "page" : undefined}
-                className={`relative flex min-w-0 items-center gap-3 rounded-2xl sm:flex-1 ${on ? "flex-1" : ""} px-2.5 py-2.5 text-left transition disabled:cursor-not-allowed disabled:opacity-40 md:px-3.5 ${
+                className={`relative flex min-w-0 items-center gap-3 rounded-2xl lg:flex-1 ${on ? "flex-1" : ""} px-2.5 py-2.5 text-left transition disabled:cursor-not-allowed disabled:opacity-40 md:px-3.5 ${
                   on ? "" : "hover:bg-white/[0.03]"
                 }`}
               >
@@ -116,11 +116,13 @@ function StageRail({
                 </span>
                 <span className="relative min-w-0">
                   <span
-                    className={`truncate text-sm font-medium ${on ? "block text-foreground" : "hidden text-foreground/70 sm:block"}`}
+                    className={`truncate text-sm font-medium ${on ? "block text-foreground" : "hidden text-foreground/70 lg:block"}`}
                   >
                     {s.label}
                   </span>
-                  <span className="hidden truncate text-[11.5px] text-foreground/45 sm:block">
+                  <span
+                    className={`hidden truncate text-[11.5px] text-foreground/45 ${on ? "sm:block" : "lg:block"}`}
+                  >
                     {s.detail}
                   </span>
                 </span>

@@ -4,13 +4,24 @@ import type { ReactNode } from "react";
 const ARROW = {
   right: "-right-[7px] top-1/2 -translate-y-1/2 border-r border-t",
   top: "-top-[7px] right-6 border-l border-t",
+  bottom: "-bottom-[7px] left-1/2 -translate-x-1/2 border-b border-r",
+  "bottom-end": "-bottom-[7px] right-[22px] border-b border-r",
 } as const;
-const ENTER = { right: { x: 24 }, top: { y: -10 } } as const;
+const ENTER = {
+  right: { x: 24 },
+  top: { y: -10 },
+  bottom: { y: 10 },
+  "bottom-end": { y: 10 },
+} as const;
 
-/** A small pointer card next to a control people tend to miss. Position it with `className`. */
+/**
+ * A small pointer card next to a control people tend to miss. Position it with `className`:
+ * on the screen (default), or `anchored` inside the control's own relative wrapper.
+ */
 export function CoachMark({
   show,
   side,
+  anchored = false,
   className,
   icon,
   title,
@@ -19,8 +30,9 @@ export function CoachMark({
   label,
 }: {
   show: boolean;
-  /** Where the arrow points: at a control to the card's right, or above it. */
-  side: "right" | "top";
+  /** Where the arrow points: at a control to the card's right, above it, or below it. */
+  side: keyof typeof ARROW;
+  anchored?: boolean;
   className: string;
   icon?: ReactNode;
   title: string;
@@ -36,7 +48,7 @@ export function CoachMark({
           animate={{ opacity: 1, x: 0, y: 0 }}
           exit={{ opacity: 0, ...ENTER[side] }}
           transition={{ type: "spring", stiffness: 260, damping: 26 }}
-          className={`float-panel fixed z-40 rounded-2xl p-4 ${className}`}
+          className={`float-panel ${anchored ? "absolute" : "fixed"} z-40 rounded-2xl p-4 text-left ${className}`}
           role="dialog"
           aria-label={label}
         >

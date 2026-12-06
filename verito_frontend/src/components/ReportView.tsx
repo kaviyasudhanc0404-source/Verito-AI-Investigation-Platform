@@ -194,7 +194,7 @@ function RiskDial({ level, label }: { level: string; label: string }) {
   const r = RISK_LEVEL[level] ?? RISK_LEVEL.none;
   const arc = Math.PI * 52;
   return (
-    <div className="relative w-40 shrink-0 text-center">
+    <div className="relative w-32 shrink-0 text-center sm:w-40">
       <svg viewBox="0 0 120 68" className="w-full" aria-hidden>
         <path
           d="M8 62 A52 52 0 0 1 112 62"
@@ -464,7 +464,7 @@ function FindingCard({
           <div className="mt-3 flex flex-wrap items-center gap-1.5">
             <button
               onClick={() => setExpanded((v) => !v)}
-              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[color:var(--uv)] hover:bg-white/5"
+              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[color:var(--uv)] hover:bg-white/5 max-md:min-h-[34px]"
             >
               <Eye className="h-3.5 w-3.5" /> {expanded ? "Less" : "Details"}
             </button>
@@ -486,7 +486,7 @@ function FindingCard({
                         ? decide(decision)
                         : setNoteFor(decision)
                   }
-                  className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] transition disabled:opacity-40 ${
+                  className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] transition disabled:opacity-40 max-md:min-h-[34px] max-md:px-2.5 ${
                     active
                       ? `border-white/20 bg-white/10 ${REVIEW[decision].tone}`
                       : "border-white/5 text-foreground/55 hover:bg-white/5"
@@ -637,8 +637,8 @@ export function ReportView({
           }}
           aria-hidden
         />
-        <div className="relative flex flex-wrap items-center gap-6 p-6 md:p-8">
-          <div className="min-w-0 flex-1">
+        <div className="relative flex flex-wrap items-center gap-x-6 gap-y-3 p-5 sm:p-6 md:p-8">
+          <div className="min-w-0 flex-[1_1_17rem]">
             <div className="eyebrow">
               {report.status === "partial" ? "Partial report" : "Investigation report"}
             </div>
@@ -1114,7 +1114,7 @@ export function ReportView({
                 : "The evidence fingerprints, checks performed and method are in the analyst view."}
               <button
                 onClick={() => setMode("analyst")}
-                className="ml-auto font-medium text-[color:var(--uv)] hover:underline"
+                className="-my-2 ml-auto py-2 font-medium text-[color:var(--uv)] hover:underline"
               >
                 Open analyst view
               </button>

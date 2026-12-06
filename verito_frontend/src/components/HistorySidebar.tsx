@@ -7,6 +7,7 @@ import { HomeLogo } from "./VeritoWordmark";
 import { Glyph } from "./brand/Glyph";
 import { ProfileDialog } from "./ProfileDialog";
 import { initialsOf } from "@/lib/utils";
+import type { SampleCase } from "@/lib/sample";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -19,6 +20,7 @@ interface ContextMenuState {
 // ── HistorySidebar ────────────────────────────────────────────────────────────
 
 export function HistorySidebar({
+  sample,
   cases,
   activeId,
   open,
@@ -33,6 +35,8 @@ export function HistorySidebar({
   onLogout,
   onUserUpdate,
 }: {
+  /** The finished demo case, offered while the list is empty. */
+  sample?: SampleCase;
   cases: CaseRecord[];
   activeId: string | null;
   open: boolean;
@@ -168,7 +172,20 @@ export function HistorySidebar({
       </div>
 
       {/* ── Collapsed rail: recent cases ─────────────────────── */}
-      {!open && (
+      {!open && cases.length === 0 && sample?.ready && (
+        <div className="mt-3 flex flex-1 flex-col items-center px-2">
+          <button
+            onClick={() => void sample.open()}
+            disabled={sample.opening}
+            title="Try the demo case"
+            aria-label="Try the demo case"
+            className="grid h-10 w-10 place-items-center rounded-xl border border-dashed border-[color:var(--uv)]/45 text-[color:var(--uv)] transition hover:bg-[color:var(--uv)]/10 disabled:opacity-60"
+          >
+            <Glyph name="dossier" className="h-[18px] w-[18px]" />
+          </button>
+        </div>
+      )}
+      {!open && cases.length > 0 && (
         <ul className="mt-3 flex flex-1 flex-col items-center gap-1.5 overflow-y-auto px-2 no-scrollbar">
           {[...pinnedCases, ...normalCases].slice(0, 8).map((c) => (
             <li key={c.id}>
@@ -228,9 +245,32 @@ export function HistorySidebar({
             <div className="px-2 pb-1.5 font-mono text-[10px] tracking-[0.3em] text-foreground/40">
               CASE FILES
             </div>
-            {cases.length === 0 && (
-              <div className="px-2 text-xs text-muted-foreground">No cases on file yet.</div>
-            )}
+            {cases.length === 0 &&
+              (sample?.ready ? (
+                <div className="mx-1 rounded-xl border border-dashed border-[color:var(--uv)]/35 bg-[color:var(--uv)]/[0.05] p-3">
+                  <div className="flex items-center gap-2 text-[13px] font-semibold">
+                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[color:var(--uv)]/15 text-[color:var(--uv)]">
+                      <Glyph name="dossier" className="h-4 w-4" />
+                    </span>
+                    Try the demo case
+                  </div>
+                  <p className="mt-1.5 text-[12px] leading-snug text-foreground/55">
+                    No cases yet. Open a finished hospital investigation to see how Verito works —
+                    it doesn’t use a run.
+                  </p>
+                  <button
+                    onClick={() => void sample.open()}
+                    disabled={sample.opening}
+                    className="mt-2.5 w-full rounded-lg border border-[color:var(--uv)]/40 py-2 text-[12.5px] font-medium text-[color:var(--uv)] transition hover:bg-[color:var(--uv)]/10 disabled:opacity-60"
+                  >
+                    {sample.opening ? "Opening…" : "Open the demo case →"}
+                  </button>
+                </div>
+              ) : (
+                <div className="px-2 text-xs text-muted-foreground">
+                  No cases on file yet. Open a new case to begin.
+                </div>
+              ))}
             <ul className="space-y-0.5">
               {normalCases.map((c) => (
                 <CaseItem
@@ -489,7 +529,7 @@ function CaseItem({
             type="button"
             onClick={(e) => onContextMenu(e, c.id)}
             aria-label="Case options"
-            className="absolute right-1.5 top-1/2 flex -translate-y-1/2 rounded-md p-1 text-foreground/55 transition hover:bg-white/10 hover:text-foreground focus-visible:bg-white/10 focus-visible:text-foreground focus-visible:outline-none md:pointer-events-none md:opacity-0 md:group-hover:pointer-events-auto md:group-hover:opacity-100 md:focus-visible:pointer-events-auto md:focus-visible:opacity-100"
+            className="absolute right-1 top-1/2 flex -translate-y-1/2 rounded-md p-2 text-foreground/55 md:right-1.5 md:p-1 transition hover:bg-white/10 hover:text-foreground focus-visible:bg-white/10 focus-visible:text-foreground focus-visible:outline-none md:pointer-events-none md:opacity-0 md:group-hover:pointer-events-auto md:group-hover:opacity-100 md:focus-visible:pointer-events-auto md:focus-visible:opacity-100"
           >
             <MoreHorizontal className="h-3.5 w-3.5" />
           </button>

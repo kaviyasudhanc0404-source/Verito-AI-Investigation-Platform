@@ -4,6 +4,7 @@ import { ArrowRight, X } from "lucide-react";
 import { CaseLoader } from "@/components/CaseLoader";
 import { CoachDismiss, CoachMark } from "@/components/CoachMark";
 import { useFirstTime } from "@/lib/first-time";
+import { COMPACT, useMediaQuery } from "@/lib/media";
 import { Composer } from "@/components/Composer";
 import { VeritoMark } from "@/components/VeritoWordmark";
 import { chatApi } from "@/lib/api";
@@ -30,6 +31,7 @@ export function CaseAssistant({
   startOpen?: boolean;
 }) {
   const [open, setOpen] = useState(startOpen);
+  const phone = useMediaQuery(COMPACT);
   // Once per case, after the report is ready: point people to Ask Verito (many never notice the tab).
   const [hint, dismissHint] = useFirstTime(`verito.askHint.${caseRec.id}`, !startOpen);
   // However the assistant is opened (tab, "/", the report), the hint has done its job.
@@ -61,21 +63,21 @@ export function CaseAssistant({
             exit={{ x: 60 }}
             transition={{ type: "spring", stiffness: 300, damping: 30 }}
             onClick={() => setOpen(true)}
-            className="float-panel group fixed right-0 top-1/2 z-40 flex -translate-y-1/2 flex-col items-center gap-3 rounded-l-2xl border-r-0 px-2.5 py-4 transition hover:pr-4"
+            className="float-panel group fixed bottom-5 right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full transition lg:bottom-auto lg:right-0 lg:top-1/2 lg:h-auto lg:w-auto lg:-translate-y-1/2 lg:flex-col lg:gap-3 lg:rounded-l-2xl lg:rounded-r-none lg:border-r-0 lg:px-2.5 lg:py-4 lg:hover:pr-4"
             aria-label="Ask Verito about this case"
             title="Ask Verito (/)"
           >
             {hint && (
               <span
-                className="animate-pulse-node pointer-events-none absolute inset-0 rounded-l-2xl"
+                className="animate-pulse-node pointer-events-none absolute inset-0 rounded-full lg:rounded-l-2xl lg:rounded-r-none"
                 aria-hidden
               />
             )}
             <VeritoMark className="h-8 w-8" animate />
-            <span className="font-mono text-[10.5px] uppercase tracking-[0.3em] text-foreground/75 [writing-mode:vertical-rl] rotate-180">
+            <span className="hidden rotate-180 font-mono text-[10.5px] uppercase tracking-[0.3em] text-foreground/75 [writing-mode:vertical-rl] lg:block">
               Ask Verito
             </span>
-            <kbd className="hidden rounded border border-white/15 px-1.5 font-mono text-[10px] text-foreground/40 md:block">
+            <kbd className="hidden rounded border border-white/15 px-1.5 font-mono text-[10px] text-foreground/40 lg:block">
               /
             </kbd>
           </motion.button>
@@ -85,8 +87,12 @@ export function CaseAssistant({
       {/* first-time pointer to the assistant */}
       <CoachMark
         show={hint && !open}
-        side="right"
-        className="right-[72px] top-1/2 w-[min(320px,calc(100vw-96px))] -translate-y-1/2"
+        side={phone ? "bottom-end" : "right"}
+        className={
+          phone
+            ? "bottom-[88px] right-4 w-[min(320px,calc(100vw-32px))]"
+            : "right-[72px] top-1/2 w-[min(320px,calc(100vw-96px))] -translate-y-1/2"
+        }
         icon={<VeritoMark className="h-9 w-9 shrink-0" />}
         title="Report ready — question it"
         label="Ask Verito about your report"

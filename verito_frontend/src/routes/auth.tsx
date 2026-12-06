@@ -294,7 +294,7 @@ function AuthPage() {
             <button
               type="button"
               onClick={() => switchMode(mode === "login" ? "signup" : "login")}
-              className="ml-1.5 font-medium text-[color:var(--signal)] hover:underline"
+              className="-my-2 ml-1.5 inline-block py-2 font-medium text-[color:var(--signal)] hover:underline"
             >
               {mode === "login" ? "Create an account" : "Sign in"}
             </button>

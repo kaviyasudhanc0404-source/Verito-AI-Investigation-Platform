@@ -160,7 +160,7 @@ export function OverviewTab({
                 setPrompt(caseRec.prompt);
                 setEditing(true);
               }}
-              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs text-foreground/55 hover:bg-white/5 hover:text-foreground"
+              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs text-foreground/55 hover:bg-white/5 hover:text-foreground max-md:min-h-[34px] max-md:px-3"
             >
               <Pencil className="h-3 w-3" /> Edit
             </button>

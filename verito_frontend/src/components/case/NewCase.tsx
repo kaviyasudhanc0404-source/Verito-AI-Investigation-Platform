@@ -1,12 +1,15 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight, Loader2, X } from "lucide-react";
 import { Glyph, type GlyphName } from "@/components/brand/Glyph";
 import { KindIcon, kindOf } from "@/components/Composer";
 import { HomeLogo } from "@/components/VeritoWordmark";
+import { CoachDismiss, CoachMark } from "@/components/CoachMark";
+import { useFirstTime } from "@/lib/first-time";
 import { VoiceButton, VoiceStatus } from "@/components/VoiceButton";
 import { appendSpoken, useVoice } from "@/lib/voice";
-import { evidenceApi, healthApi, investigationsApi } from "@/lib/api";
+import { evidenceApi, investigationsApi } from "@/lib/api";
+import type { SampleCase } from "@/lib/sample";
 import { AGENTS } from "@/lib/investigation";
 import { messageOf, toast } from "@/lib/toast";
 import { useUsage } from "@/lib/usage";
@@ -46,25 +49,23 @@ const PHASE_LABEL = {
  */
 export function NewCase({
   onCreated,
+  sample,
+  newUser = false,
 }: {
   onCreated: (id: string, tab: "overview" | "investigation" | "report") => void;
+  /** The finished demo case (from the app, shared with the sidebar). */
+  sample: SampleCase;
+  /** No cases yet: point out the demo case once. */
+  newUser?: boolean;
 }) {
-  const [sampleReady, setSampleReady] = useState(false);
-  const [openingSample, setOpeningSample] = useState(false);
-  useEffect(() => {
-    void healthApi.ping(20000).then((h) => setSampleReady(!!h?.sample_case));
-  }, []);
-
-  const openSample = async () => {
-    setOpeningSample(true);
-    try {
-      const sample = await investigationsApi.openSample();
-      onCreated(sample.id, "report");
-    } catch (err) {
-      toast.error(messageOf(err, "The sample case could not be opened."));
-    } finally {
-      setOpeningSample(false);
-    }
+  const [sampleTip, dismissSampleTip] = useFirstTime(
+    "verito.sampleHint",
+    sample.ready && newUser,
+    900,
+  );
+  const openDemo = () => {
+    dismissSampleTip();
+    void sample.open();
   };
   const [title, setTitle] = useState("");
   const [prompt, setPrompt] = useState("");
@@ -77,7 +78,7 @@ export function NewCase({
   const busy = phase !== "";
   const brief = useRef<HTMLTextAreaElement>(null);
   // An example fills the brief and puts the cursor at its end, ready to edit.
-  const useLead = (text: string) => {
+  const chooseLead = (text: string) => {
     setPrompt(text);
     requestAnimationFrame(() => {
       const el = brief.current;
@@ -289,63 +290,54 @@ export function NewCase({
       </motion.div>
 
       {/* 1 · example briefs: one click fills the brief */}
-      <section className="mt-8" aria-labelledby="examples-label">
-        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+      <section className="mt-7" aria-labelledby="examples-label">
+        <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-1">
           <h2
             id="examples-label"
-            className="font-mono text-[10.5px] uppercase tracking-[0.22em] text-foreground/45"
+            className="font-mono text-[10px] uppercase tracking-[0.22em] text-foreground/40"
           >
             Start from an example
           </h2>
-          <span className="text-[12px] text-foreground/40">
-            Click one to fill in the brief — then add your evidence
-          </span>
+          <span className="text-[11.5px] text-foreground/35">Click one to fill in the brief</span>
         </div>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-2.5 sm:grid-cols-3">
           {LEADS.map((lead, i) => {
             const chosen = prompt.trim() === lead.text;
             return (
               <motion.button
                 key={lead.label}
                 type="button"
-                initial={{ opacity: 0, y: 10 }}
+                initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.15 + i * 0.06 }}
-                onClick={() => useLead(lead.text)}
+                transition={{ delay: 0.12 + i * 0.05 }}
+                onClick={() => chooseLead(lead.text)}
                 aria-pressed={chosen}
+                title={lead.text}
                 style={{ ["--lead" as string]: lead.tone }}
-                className={`group flex flex-col rounded-2xl border p-4 text-left transition hover:-translate-y-0.5 ${
+                className={`group relative flex flex-col justify-start rounded-xl border px-3.5 py-3 text-left transition ${
                   chosen
-                    ? "border-[color:var(--lead)]/60 bg-[color:var(--lead)]/[0.08]"
-                    : "border-white/[0.07] bg-white/[0.02] hover:border-[color:var(--lead)]/40 hover:bg-white/[0.04]"
+                    ? "border-[color:var(--lead)]/55 bg-[color:var(--lead)]/[0.07]"
+                    : "border-white/[0.07] bg-white/[0.02] hover:border-[color:var(--lead)]/35 hover:bg-white/[0.04]"
                 }`}
               >
-                <span className="flex items-center gap-2.5">
-                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[color:var(--lead)]/15 text-[color:var(--lead)]">
-                    <Glyph name={lead.glyph} className="h-4 w-4" />
+                <span className="flex items-center gap-2 pr-5">
+                  <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-[color:var(--lead)]/15 text-[color:var(--lead)]">
+                    <Glyph name={lead.glyph} className="h-3.5 w-3.5" />
                   </span>
-                  <span className="font-[family-name:var(--font-heading)] text-[14px] font-semibold tracking-tight">
-                    {lead.label}
-                  </span>
+                  <span className="text-[13px] font-semibold tracking-tight">{lead.label}</span>
                 </span>
-                <span className="mt-2.5 flex-1 text-[13px] leading-snug text-foreground/65">
+                <span className="mt-1.5 line-clamp-2 text-[12.5px] leading-snug text-foreground/55">
                   {lead.text}
                 </span>
                 <span
-                  className={`mt-3 inline-flex items-center gap-1 text-[11.5px] font-medium transition ${
+                  className={`absolute right-3 top-3 text-[11px] transition ${
                     chosen
                       ? "text-[color:var(--lead)]"
-                      : "text-foreground/35 group-hover:text-[color:var(--lead)]"
+                      : "text-foreground/25 group-hover:translate-x-0.5 group-hover:text-[color:var(--lead)]"
                   }`}
+                  aria-hidden
                 >
-                  {chosen ? (
-                    "✓ In your brief"
-                  ) : (
-                    <>
-                      Use this brief{" "}
-                      <ArrowRight className="h-3 w-3 transition group-hover:translate-x-0.5" />
-                    </>
-                  )}
+                  {chosen ? "✓" : <ArrowRight className="h-3.5 w-3.5" />}
                 </span>
               </motion.button>
             );
@@ -353,53 +345,81 @@ export function NewCase({
         </div>
       </section>
 
-      {/* 2 · or explore a finished case */}
+      {/* 2 · the demo case: a finished investigation to explore (pointed out once to new users) */}
       <AnimatePresence>
-        {sampleReady && (
-          <motion.section
-            initial={{ opacity: 0, y: 10 }}
+        {sample.ready && (
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
-            className="mt-6"
-            aria-label="Sample case"
+            className="relative mx-auto mt-6 w-full max-w-xl"
           >
-            <div
-              className="mb-4 flex items-center gap-3 font-mono text-[10px] uppercase tracking-[0.24em] text-foreground/35"
-              aria-hidden
+            <CoachMark
+              show={sampleTip}
+              side="bottom"
+              anchored
+              className="bottom-full left-1/2 mb-3 w-[min(300px,calc(100vw-32px))] -translate-x-1/2 !bg-[color:var(--popover)]"
+              icon={
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[color:var(--uv)]/15 text-[color:var(--uv)]">
+                  <Glyph name="dossier" className="h-5 w-5" />
+                </span>
+              }
+              title="New to Verito? Start here"
+              label="Try the demo case"
+              actions={
+                <>
+                  <CoachDismiss onClick={dismissSampleTip} />
+                  <button
+                    type="button"
+                    onClick={openDemo}
+                    className="btn-primary !px-4 !py-2 !text-xs"
+                  >
+                    Open the demo
+                  </button>
+                </>
+              }
             >
-              <span className="h-px flex-1 bg-white/[0.07]" /> or{" "}
-              <span className="h-px flex-1 bg-white/[0.07]" />
-            </div>
-            <div className="flex flex-col gap-4 rounded-2xl border border-[color:var(--uv)]/30 bg-[color:var(--uv)]/[0.06] p-4 sm:flex-row sm:items-center md:p-5">
-              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[color:var(--uv)]/15 text-[color:var(--uv)]">
-                <Glyph name="dossier" className="h-6 w-6" />
+              See a finished hospital investigation — its evidence, the agents’ work and the full
+              report. It’s free and doesn’t use any of your daily runs.
+            </CoachMark>
+
+            <div
+              className={`flex flex-wrap items-center gap-x-3.5 gap-y-3 rounded-2xl border border-[color:var(--uv)]/25 bg-gradient-to-r from-[color:var(--uv)]/[0.09] via-[color:var(--uv)]/[0.03] to-transparent p-3 sm:flex-nowrap sm:rounded-full sm:py-2.5 sm:pl-2.5 sm:pr-2.5 ${
+                sampleTip ? "animate-pulse-node" : ""
+              }`}
+            >
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[color:var(--uv)]/15 text-[color:var(--uv)]">
+                <Glyph name="dossier" className="h-5 w-5" />
               </span>
               <div className="min-w-0 flex-1">
-                <div className="font-[family-name:var(--font-heading)] text-[15px] font-semibold tracking-tight">
-                  No files handy? Explore a finished case
+                <div className="flex items-center gap-2 text-[13.5px] font-semibold text-foreground">
+                  No files handy?
+                  <span className="rounded-full bg-[color:var(--uv)]/15 px-2 py-0.5 font-mono text-[9.5px] uppercase tracking-[0.18em] text-[color:var(--uv)]">
+                    Demo
+                  </span>
                 </div>
-                <p className="mt-0.5 text-[13px] leading-relaxed text-foreground/60">
-                  A hospital procurement review with 29 evidence files, the agents’ work and the
-                  full report. See what Verito delivers, then ask it questions.
+                <p className="mt-0.5 text-[12.5px] leading-snug text-foreground/55">
+                  Explore a finished hospital investigation with its full report.
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => void openSample()}
-                disabled={openingSample}
-                className="btn-ghost shrink-0 !border-[color:var(--uv)]/40 !px-4 !py-2.5 hover:!border-[color:var(--uv)]/70 hover:!bg-[color:var(--uv)]/10"
+                onClick={openDemo}
+                disabled={sample.opening}
+                className="group inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-full border border-[color:var(--uv)]/45 px-4 py-2 text-[12.5px] font-semibold text-[color:var(--uv)] transition hover:border-[color:var(--uv)] hover:bg-[color:var(--uv)]/10 disabled:opacity-60 sm:w-auto"
               >
-                {openingSample ? (
+                {sample.opening ? (
                   <>
-                    <Loader2 className="h-4 w-4 animate-spin" /> Preparing…
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" /> Opening…
                   </>
                 ) : (
                   <>
-                    Open sample case <ArrowRight className="h-4 w-4" />
+                    Open the demo
+                    <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" />
                   </>
                 )}
               </button>
             </div>
-          </motion.section>
+          </motion.div>
         )}
       </AnimatePresence>
     </div>

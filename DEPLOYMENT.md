@@ -85,6 +85,39 @@ Uploads go straight from the browser to the API, never through Vercel, so Vercel
 - **Long runs.** If the server stops in the middle of a run, the Investigation tab shows **Resume**. Files already read and AI answers already received are reused.
 - **AI quotas.** One run is capped at `RUN_TOKEN_BUDGET` (150k tokens). When the budget runs low, the orchestrator skips the optional agents and says so. Gemini vision falls back to the models in `GEMINI_FALLBACK_MODELS` when one is overloaded.
 - **Fair use.** Every visitor shares your free Groq and Gemini quotas, so each account gets `MAX_RUNS_PER_DAY` investigation runs (3) and `MAX_QUESTIONS_PER_DAY` Ask Verito questions (40) in any 24 hours. The UI shows what is left and when more becomes available. Accounts in `UNLIMITED_EMAILS` are exempt. Set a limit to 0 to switch it off.
-- **Storage.** Each case is limited to `MAX_CASE_UPLOAD_MB` (100 MB) and each account to `MAX_USER_STORAGE_MB` (500 MB), to protect the 10 GB B2 allowance. Sample-case files are stored once and don't count.
+- **Storage.** Each case is limited to `MAX_CASE_UPLOAD_MB` (50 MB, 20 MB per file) and each account to `MAX_USER_STORAGE_MB` (200 MB), to protect the 10 GB B2 allowance. Sample-case files are stored once and don't count.
 - **Shared links.** Read-only report links expire after at most `SHARE_MAX_DAYS` (30) days, and MongoDB removes them automatically.
 - Vercel Hobby is for non-commercial use. A portfolio project qualifies.
+
+## 5. Keep the free services alive (GitHub Actions)
+
+A free Qdrant cluster is **suspended after 7 days without use and deleted after 4 weeks**. The workflow
+`.github/workflows/keepalive.yml` runs `backend/scripts/keepalive.py` to prevent that:
+
+| Check | Schedule | What it does |
+|---|---|---|
+| Qdrant | every 3 days | lists the collections and reads one point's ID |
+| Backend + MongoDB | 1st and 15th of each month | calls `/health` (waking the API); pings MongoDB and lists collection names |
+
+Every check **only reads**: nothing is written to any service, and nothing it receives is kept or shown.
+A service whose secrets are not set yet is skipped, not failed.
+
+**Alerts (Brevo).** One email per run when a check fails, so you can resume a suspended cluster from the
+Qdrant console before it is deleted. GitHub pauses scheduled workflows in public repositories after
+60 days without commits: the workflow re-enables itself on every run, and from day 50 without a commit the
+email also reminds you to make one. If it is ever paused anyway: GitHub → **Actions** → **Keep services
+alive** → **Enable workflow** (then **Run workflow**).
+
+**Setup.** In GitHub → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**, add:
+
+| Secret | Value |
+|---|---|
+| `QDRANT_URL` | the cluster URL, e.g. `https://….cloud.qdrant.io` |
+| `QDRANT_API_KEY` | a Qdrant API key (a read-only key is enough) |
+| `MONGODB_URI` | the Atlas connection string |
+| `BACKEND_URL` | `https://<your-api>.fastapicloud.dev` (add it once the API is deployed) |
+| `BREVO_API_KEY` | your Brevo API key |
+| `ALERT_EMAIL` | where alerts go; must be a verified Brevo sender unless you also set `BREVO_SENDER_EMAIL` |
+
+Then **Actions** → **Keep services alive** → **Run workflow** → `all` once, and check that every line
+reads `OK`. Locally: `cd backend && python -m scripts.keepalive all` (reads `backend/.env`); `python -m scripts.keepalive --test-email` sends one test alert to check the Brevo setup.

@@ -18,6 +18,7 @@ import {
 } from "@/lib/investigation";
 import { investigationsApi } from "@/lib/api";
 import { refreshUsage } from "@/lib/usage";
+import { useSampleCase } from "@/lib/sample";
 import { isAuthenticated, clearToken, getUser } from "@/lib/auth-store";
 import { subscribeToRun } from "@/lib/sse";
 import { Toaster, messageOf, toast } from "@/lib/toast";
@@ -92,6 +93,12 @@ function Workspace() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileHist, setMobileHist] = useState(false);
   const [hydrated, setHydrated] = useState(false);
+  // The demo case, offered on the New Case page and in an empty sidebar.
+  const sample = useSampleCase((id) => {
+    setMobileHist(false);
+    void loadCase(id);
+    go(id, "report");
+  });
   const [pinnedIds, setPinnedIds] = useState<Set<string>>(new Set());
   const [currentUser, setCurrentUser] = useState<StoredUser | null>(getUser);
   const subscription = useRef<{ id: string; stop: () => void } | null>(null);
@@ -274,6 +281,7 @@ function Workspace() {
   }
 
   const sidebarProps = {
+    sample,
     cases,
     activeId,
     onSelect: handleSelect,
@@ -336,7 +344,10 @@ function Workspace() {
             aria-label="Breadcrumb"
             className="flex min-w-0 flex-1 items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.2em] text-foreground/40"
           >
-            <button onClick={handleNew} className="shrink-0 uppercase hover:text-foreground">
+            <button
+              onClick={handleNew}
+              className="-my-2 shrink-0 py-2 uppercase hover:text-foreground"
+            >
               Case files
             </button>
             <span aria-hidden>/</span>
@@ -350,6 +361,8 @@ function Workspace() {
         <div className="relative flex-1 overflow-y-auto">
           {!activeId ? (
             <NewCase
+              sample={sample}
+              newUser={hydrated && cases.length === 0}
               onCreated={(id, nextTab) => {
                 void loadCase(id);
                 go(id, nextTab);

@@ -21,9 +21,9 @@ export function Hero() {
     <section className="relative overflow-hidden px-4 pb-20 pt-28 md:px-6 md:pt-36 lg:pb-28">
       <div className="relative mx-auto grid max-w-6xl items-center gap-14 lg:grid-cols-[1.02fr_1fr] lg:gap-10">
         <div>
-          <motion.div {...rise(0.05)} className="flex items-center gap-4">
+          <motion.div {...rise(0.05)} className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <span
-              className="stamp text-[11px] text-[color:var(--thread-glow)] mix-blend-normal"
+              className="stamp shrink-0 whitespace-nowrap text-[11px] text-[color:var(--thread-glow)] mix-blend-normal"
               style={{ ["--rot" as string]: "-5deg", animationDelay: "0.6s" }}
             >
               Case open

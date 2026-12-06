@@ -1,0 +1,64 @@
+# Keeps Verito's free-plan services in use and emails an alert (Brevo) when something is wrong.
+# The checks only read; see backend/scripts/keepalive.py. Secrets: DEPLOYMENT.md, section 5.
+name: Keep services alive
+
+on:
+  schedule:
+    - cron: "17 3 */3 * *"     # Qdrant, every 3 days (a free cluster is suspended after 7 idle days)
+    - cron: "43 3 1,15 * *"    # backend + MongoDB, twice a month
+  workflow_dispatch:
+    inputs:
+      checks:
+        description: Which checks to run
+        type: choice
+        options: [all, qdrant, backend mongodb]
+        default: all
+
+permissions:
+  contents: read
+  actions: write               # lets the last step keep this scheduled workflow enabled
+
+concurrency: keepalive
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install the MongoDB driver
+        run: pip install --quiet "pymongo[srv]>=4.9,<5"
+
+      - name: Run the checks
+        working-directory: backend
+        env:
+          SCHEDULE: ${{ github.event.schedule }}
+          CHOSEN: ${{ inputs.checks }}
+          QDRANT_URL: ${{ secrets.QDRANT_URL }}
+          QDRANT_API_KEY: ${{ secrets.QDRANT_API_KEY }}
+          MONGODB_URI: ${{ secrets.MONGODB_URI }}
+          BACKEND_URL: ${{ secrets.BACKEND_URL }}
+          BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
+          BREVO_SENDER_EMAIL: ${{ secrets.BREVO_SENDER_EMAIL }}
+          ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
+        run: |
+          case "$SCHEDULE" in
+            "17 3 */3 * *")  checks="qdrant" ;;
+            "43 3 1,15 * *") checks="backend mongodb" ;;
+            *)               checks="${CHOSEN:-all}" ;;
+          esac
+          export LAST_COMMIT_AT="$(git log -1 --format=%ct)"
+          python -m scripts.keepalive $checks
+
+      # GitHub pauses scheduled workflows in public repositories after 60 days without commits.
+      # Re-enabling it through the API on every run keeps it active; the script's day-50 email is the backup.
+      - name: Keep this workflow enabled
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method PUT "repos/${{ github.repository }}/actions/workflows/keepalive.yml/enable"
