@@ -60,3 +60,4 @@ async def ensure_indexes() -> None:
     await db["agent_runs"].create_index([("investigation_id", 1), ("agent_id", 1)])
     await db["chat_messages"].create_index([("investigation_id", 1), ("created_at", 1)])
     await db["investigations"].create_index([("user_id", 1), ("created_at", -1)])
+    await db["users"].create_index("password_reset.token_hash", sparse=True)

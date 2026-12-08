@@ -13,6 +13,7 @@ from app.core.exceptions import ForbiddenException, NotFoundException, Unauthori
 from app.core.security import decode_access_token
 from app.services.auth_service import get_user_by_id
 from app.services import investigation_service
+from app.utils.datetime_utils import as_utc
 
 import jwt
 
@@ -44,6 +45,11 @@ async def get_current_user(
     user = await get_user_by_id(user_id)
     if not user:
         raise UnauthorizedException("User not found.")
+
+    # A password reset signs out every session issued before it (JWT iat is in whole seconds).
+    valid_after = user.get("sessions_valid_after")
+    if valid_after and payload.get("iat", 0) < int(as_utc(valid_after).timestamp()):
+        raise UnauthorizedException("Your password was reset. Please sign in again.")
 
     return user
 

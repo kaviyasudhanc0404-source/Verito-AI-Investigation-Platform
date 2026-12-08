@@ -58,6 +58,8 @@ fastapi cloud env set CORS_ORIGIN_REGEX "https://<your-app>-.*\.vercel\.app"
 fastapi cloud env set SAMPLE_CASE_ID "<id printed by publish_sample_case>"
 fastapi cloud env set UNLIMITED_EMAILS "<your sign-in email>"     # no daily limits for you
 fastapi cloud env set SENTRY_DSN "https://…ingest.sentry.io/…"    # optional crash reports (see below)
+fastapi cloud env set --secret BREVO_API_KEY "xkeysib-…"          # account emails (see below)
+fastapi cloud env set BREVO_SENDER_EMAIL "no-reply@<your-domain>"
 fastapi deploy           # env changes apply on the next deployment
 ```
 
@@ -97,6 +99,34 @@ Reports carry the error and where it happened, never case data: no user details,
 request bodies, query strings, AI prompts, stack-frame variables or console output, and share-link
 tokens are masked (`backend/app/core/monitoring.py`, `verito_frontend/src/lib/error-reporting.ts`).
 
+### Emails (Brevo)
+
+Verito sends six emails, all in one dark, responsive Verito layout with a plain-text copy
+(`backend/app/emails/templates.py`):
+
+| Email | When |
+|---|---|
+| Welcome to Verito | an account is created (email or Google) |
+| Reset your Verito password | someone asks on `/reset-password`; the link works once and expires after `PASSWORD_RESET_MINUTES` (30) |
+| Your Verito password was changed | after a reset, a change in Profile, or a first password added to a Google account |
+| Your Verito account has been deleted | after Profile → Delete account |
+| Your report is ready | an investigation finishes; users can turn it off in Profile → Notifications |
+| Verito monitor alerts | keep-alive or backup failures, to `ALERT_EMAIL` (sections 5 and 6) |
+
+Setup:
+
+1. In Brevo → **Senders, domains & dedicated IPs**, verify the address in `BREVO_SENDER_EMAIL`.
+   Better: authenticate your own domain (add Brevo's SPF, DKIM and DMARC records), so the emails are
+   not marked as spam. A free mailbox address (Gmail and similar) as the sender often is.
+2. In Brevo → **Transactional** → **Settings**, turn off click tracking, so links in emails (the
+   reset link included) are not rewritten through a tracking domain.
+3. Set `BREVO_API_KEY` and `BREVO_SENDER_EMAIL` on the API (above) and make sure `FRONTEND_URL`'s first
+   address is the live site: every link in an email points there.
+
+Without a key nothing is sent and a production server logs a warning at start-up. Sending happens in
+the background: a Brevo failure is logged (address masked) and never fails the request. Free Brevo
+plans allow 300 emails a day.
+
 ## 4. What free plans mean in practice
 
 - **Cold start.** The API scales to zero when idle. The landing and sign-in pages ping `/health` to wake it while the visitor reads, so the first request may still take a few seconds.
@@ -104,7 +134,7 @@ tokens are masked (`backend/app/core/monitoring.py`, `verito_frontend/src/lib/er
 - **AI quotas.** One run is capped at `RUN_TOKEN_BUDGET` (150k tokens). When the budget runs low, the orchestrator skips the optional agents and says so. Gemini vision falls back to the models in `GEMINI_FALLBACK_MODELS` when one is overloaded.
 - **Fair use.** Every visitor shares your free Groq and Gemini quotas, so each account gets `MAX_RUNS_PER_DAY` investigation runs (3) and `MAX_QUESTIONS_PER_DAY` Ask Verito questions (40) in any 24 hours. The UI shows what is left and when more becomes available. Accounts in `UNLIMITED_EMAILS` are exempt. Set a limit to 0 to switch it off.
 - **Storage.** Each case is limited to `MAX_CASE_UPLOAD_MB` (50 MB, 20 MB per file) and each account to `MAX_USER_STORAGE_MB` (200 MB), to protect the 10 GB B2 allowance. Sample-case files are stored once and don't count.
-- **Sign-in protection.** After 8 wrong passwords for one email in 15 minutes, sign-in for that email pauses until the window passes (also 30 failures per address, 5 sign-ups per address per hour). See `app/services/throttle.py`.
+- **Sign-in protection.** After 8 wrong passwords for one email in 15 minutes, sign-in for that email pauses until the window passes (also 30 failures per address, 5 sign-ups per address per hour, and 3 reset emails per account per hour). See `app/services/throttle.py`.
 - **Shared links.** Read-only report links expire after at most `SHARE_MAX_DAYS` (30) days, and MongoDB removes them automatically.
 - Vercel Hobby is for non-commercial use. A portfolio project qualifies.
 

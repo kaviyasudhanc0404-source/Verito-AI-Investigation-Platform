@@ -108,6 +108,19 @@ class Settings(BaseSettings):
     # Read-only report links
     share_max_days: int = 30
 
+    # Email through Brevo: welcome, password reset / changed, account deleted, report ready.
+    # Empty BREVO_API_KEY = no emails (and "Forgot password" cannot deliver its link). The sender
+    # must be verified in Brevo; without BREVO_SENDER_EMAIL the owner's ALERT_EMAIL is used.
+    brevo_api_key: str = ""
+    brevo_sender_email: str = ""
+    alert_email: str = ""
+    mail_sender_name: str = "Verito"
+    password_reset_minutes: int = 30
+
+    @property
+    def mail_sender(self) -> str:
+        return self.brevo_sender_email or self.alert_email
+
     # Deployment — "production" hides the API docs, drops the localhost CORS origins and refuses
     # to start with settings that would lose data or weaken sign-in (see production_problems).
     environment: str = "development"

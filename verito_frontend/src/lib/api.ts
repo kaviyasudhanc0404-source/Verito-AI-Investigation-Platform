@@ -234,6 +234,14 @@ export const authApi = {
   /** Permanently delete the account and everything stored for it. */
   deleteAccount: (confirm: string, password?: string) =>
     request<void>("DELETE", "/auth/me", { confirm, password }),
+
+  /** Emails a reset link if the address has an account; the reply is the same either way. */
+  forgotPassword: (email: string) =>
+    request<{ detail: string }>("POST", "/auth/forgot-password", { email }, false, true),
+
+  /** Sets a new password from an emailed link; signs out every existing session. */
+  resetPassword: (token: string, password: string) =>
+    request<void>("POST", "/auth/reset-password", { token, password }, false, true),
 };
 
 // ── Investigations ─────────────────────────────────────────────────────────────
@@ -477,6 +485,8 @@ export interface UserResponse {
   /** False for an account made with Google sign-in that has not set a password yet. */
   has_password?: boolean;
   google_linked?: boolean;
+  /** Email me when a report is ready (on unless turned off). */
+  email_reports?: boolean;
 }
 
 export interface ProfileUpdate {
@@ -489,6 +499,7 @@ export interface ProfileUpdate {
   role?: UserRole | null;
   current_password?: string;
   new_password?: string;
+  email_reports?: boolean;
 }
 
 export interface InvestigationListItem {

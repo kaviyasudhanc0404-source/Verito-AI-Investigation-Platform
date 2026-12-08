@@ -24,6 +24,10 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 if settings.is_production and (problems := settings.production_problems()):
     raise RuntimeError("Unsafe production settings:\n  - " + "\n  - ".join(problems))
 
+if settings.is_production and not (settings.brevo_api_key and settings.mail_sender):
+    logging.getLogger(__name__).warning(
+        "Email is off (BREVO_API_KEY / BREVO_SENDER_EMAIL not set): password reset links cannot be sent")
+
 VERSION = "2.0.0"
 init_monitoring(settings, release=VERSION)
 

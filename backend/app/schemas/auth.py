@@ -17,6 +17,13 @@ Role = Literal[
     "Journalist or researcher", "Student", "Other",
 ]
 _PHONE = re.compile(r"^\+?[\d\s().-]{7,24}$")
+MIN_PASSWORD = 8
+
+
+def _strong_enough(password: str | None) -> str | None:
+    if password is not None and len(password) < MIN_PASSWORD:
+        raise ValueError(f"Password must be at least {MIN_PASSWORD} characters")
+    return password
 
 
 class SignupRequest(BaseModel):
@@ -24,12 +31,7 @@ class SignupRequest(BaseModel):
     email: EmailStr
     password: str
 
-    @field_validator("password")
-    @classmethod
-    def password_min_length(cls, v: str) -> str:
-        if len(v) < 8:
-            raise ValueError("Password must be at least 8 characters")
-        return v
+    _password = field_validator("password")(_strong_enough)
 
     @field_validator("name")
     @classmethod
@@ -67,13 +69,9 @@ class UpdateProfileRequest(BaseModel):
     role: Role | None = None
     current_password: str | None = None
     new_password: str | None = None
+    email_reports: bool | None = None   # email me when a report is ready
 
-    @field_validator("new_password")
-    @classmethod
-    def new_password_min_length(cls, v: str | None) -> str | None:
-        if v is not None and len(v) < 8:
-            raise ValueError("New password must be at least 8 characters")
-        return v
+    _new_password = field_validator("new_password")(_strong_enough)
 
     @field_validator("date_of_birth", "role", "phone_country", mode="before")
     @classmethod
@@ -112,6 +110,18 @@ class UpdateProfileRequest(BaseModel):
         return v
 
 
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordRequest(BaseModel):
+    """The token from the emailed link and the new password."""
+    token: str
+    password: str
+
+    _password = field_validator("password")(_strong_enough)
+
+
 class VerifyPasswordRequest(BaseModel):
     password: str
 
@@ -132,6 +142,7 @@ class UserResponse(BaseModel):
     role: str | None = None
     has_password: bool = True          # False for Google sign-ups that have not set one
     google_linked: bool = False
+    email_reports: bool = True         # "report ready" emails
 
     @classmethod
     def from_doc(cls, user: dict) -> "UserResponse":
@@ -140,4 +151,5 @@ class UserResponse(BaseModel):
             date_of_birth=user.get("date_of_birth"), phone=user.get("phone"),
             phone_country=user.get("phone_country"), role=user.get("role"),
             has_password=bool(user.get("password_hash")), google_linked=bool(user.get("google_uid")),
+            email_reports=user.get("email_reports", True),
         )

@@ -545,7 +545,7 @@ export function HistorySidebar({
                 <MenuAction
                   icon={<Glyph name="fingerprint" className="h-4 w-4" accent="currentColor" />}
                   label="Identity file"
-                  sub="Name, contact, role and password"
+                  sub="Name, contact, password and emails"
                   onClick={() => {
                     setProfileAt(null);
                     setEditModalOpen(true);

@@ -10,6 +10,8 @@ on their own after two days), so the limits hold across every server instance.
   login     8 failed sign-ins per email, 30 per address, in 15 minutes
   password  8 wrong "current password" checks per account, in 15 minutes
   signup    5 sign-ups per address, in an hour
+  reset_request  3 reset emails per email address, 10 per address, in an hour (no inbox flooding)
+  reset     20 failed reset-link uses per address, in 15 minutes
   assistant 30 home-page assistant questions per address, in an hour
   assistant_voice  20 spoken questions (transcriptions) per address, in an hour
 
@@ -41,6 +43,9 @@ RULES = {
     "login": Rule(timedelta(minutes=15), {"email": 8, "ip": 30}),
     "password": Rule(timedelta(minutes=15), {"user": 8}),
     "signup": Rule(timedelta(hours=1), {"ip": 5}, failures_only=False),
+    "reset_request": Rule(timedelta(hours=1), {"email": 3, "ip": 10}, failures_only=False,
+                          message="Too many reset requests."),
+    "reset": Rule(timedelta(minutes=15), {"ip": 20}),
     "assistant": Rule(timedelta(hours=1), {"ip": 30}, failures_only=False,
                       message="You have asked a lot of questions in a short time."),
     "assistant_voice": Rule(timedelta(hours=1), {"ip": 20}, failures_only=False,

@@ -3,7 +3,8 @@ scripts/notify.py
 -----------------
 Shared by the maintenance scripts that GitHub Actions runs (keepalive.py, backup_db.py):
 settings from the environment (or backend/.env for a local run), small JSON requests with the
-standard library, and alert emails through Brevo.
+standard library, and alert emails through Brevo in the Verito layout (app/emails, which is
+standard-library only too, so the workflows need no extra packages).
 
 Settings: BREVO_API_KEY, ALERT_EMAIL, BREVO_SENDER_EMAIL (optional verified sender; defaults
 to ALERT_EMAIL).
@@ -16,6 +17,8 @@ import os
 import urllib.error
 import urllib.request
 from pathlib import Path
+
+from app.emails import brevo, templates
 
 TIMEOUT = 30  # seconds per request
 
@@ -59,14 +62,10 @@ def run_log_link() -> str:
 
 
 def send_email(subject: str, text: str) -> str:
-    """Send an alert through Brevo; returns a short note for the log (the address is masked)."""
+    """Send an alert in the Verito email layout; returns a short note for the log (address masked)."""
     key, to = env("BREVO_API_KEY"), env("ALERT_EMAIL")
     if not key or not to:
         return "not sent (BREVO_API_KEY / ALERT_EMAIL not set)"
-    sender = env("BREVO_SENDER_EMAIL") or to
-    html = "<pre style=\"font:14px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap\">" + \
-        text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;") + "</pre>"
-    request_json("POST", "https://api.brevo.com/v3/smtp/email", headers={"api-key": key}, body={
-        "sender": {"name": "Verito monitor", "email": sender}, "to": [{"email": to}],
-        "subject": subject, "textContent": text, "htmlContent": html})
+    brevo.send(templates.alert(subject, text), to=to, api_key=key,
+               sender=env("BREVO_SENDER_EMAIL") or to, sender_name="Verito monitor")
     return f"sent to {to.split('@')[0][:2]}…@{to.split('@')[-1]}"

@@ -78,7 +78,14 @@ the activity log are on the report too.
 GETTING STARTED
 Select "Open a case" on the home page, then sign in with email and password or with Google. \
 A one-click sample case shows a finished investigation without uploading anything. The case \
-history sidebar lists every case; Profile holds account details and account deletion.
+history sidebar lists every case; Profile holds account details, the password, email \
+notifications and account deletion. A forgotten password: "Forgot password?" on the sign-in page \
+emails a reset link that works once and expires in 30 minutes.
+
+EMAILS
+Verito emails a welcome, password reset links, a notice when the password changes or the account \
+is deleted, and "your report is ready" when an investigation finishes (turn that one off in \
+Profile → Notifications). No marketing emails.
 
 LIMITS (fair use, so the shared AI quota lasts for everyone)
 {limits}
@@ -88,7 +95,8 @@ PRIVACY AND SECURITY
 - Storage: records in MongoDB Atlas, evidence files in a private Backblaze B2 bucket, the search \
 index in Qdrant Cloud. The app runs on FastAPI Cloud and Vercel.
 - To analyse a case, its text and images go to Groq (language model) and Google Gemini (reading \
-images, search index). They are used only to answer for the user, never sold or used for advertising.
+images, search index). They are used only to answer for the user, never sold or used for advertising. \
+Emails are sent through Brevo.
 - Data stays until the user deletes it. Delete a case, clear its activity log or its Ask Verito \
 conversation at any time; deleting the account removes every case, file and report at once. \
 Backups are kept up to eight weeks. Passwords are stored only as a one-way hash.

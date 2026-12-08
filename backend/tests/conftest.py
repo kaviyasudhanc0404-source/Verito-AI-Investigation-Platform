@@ -170,3 +170,18 @@ def usage_events():
     fake = FakeEvents()
     with patch("app.database.collections.usage_events", return_value=fake):
         yield fake
+
+
+@pytest.fixture(autouse=True)
+def outbox(monkeypatch):
+    """Every email the app sends lands here as (to, Email); nothing can reach Brevo in a test."""
+    from app.emails import brevo
+    from app.services import mail_service
+
+    def no_network(*_args, **_kwargs):
+        raise AssertionError("a test tried to send a real email")
+
+    sent: list = []
+    monkeypatch.setattr(brevo, "send", no_network)
+    monkeypatch.setattr(mail_service, "send", lambda to, email: sent.append((to, email)))
+    return sent

@@ -54,6 +54,10 @@ const SECTIONS: { title: string; body: ReactNode }[] = [
         </li>
         <li>Google sign-in is handled by Firebase Authentication.</li>
         <li>
+          Account emails (welcome, password reset and changes, account deletion, report ready) are
+          sent through Brevo, which receives your name and email address for that purpose only.
+        </li>
+        <li>
           Crash reports, when enabled, go to Sentry. They describe the error, not your files or
           reports.
         </li>
@@ -84,6 +88,10 @@ const SECTIONS: { title: string; body: ReactNode }[] = [
     body: (
       <ul>
         <li>Download any report as PDF, Word or JSON.</li>
+        <li>
+          Turn off &ldquo;report ready&rdquo; emails (Profile → Notifications). Security emails,
+          such as a password change, are always sent.
+        </li>
         <li>Delete a case, clear its activity log or its Ask Verito conversation at any time.</li>
         <li>
           Delete your account (Profile → Delete account): every case, file, report and record is

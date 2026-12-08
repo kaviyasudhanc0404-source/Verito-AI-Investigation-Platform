@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "@tanstack/react-router";
 import {
+  BellRing,
   Briefcase,
   CalendarDays,
   ChevronRight,
@@ -168,6 +169,7 @@ export function ProfileDialog({
             <div className="space-y-6 px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-5 sm:space-y-7 sm:px-6 sm:py-6">
               <Particulars profile={profile} onSaved={saved} />
               <Password profile={profile} onSaved={saved} />
+              <Notifications profile={profile} onSaved={saved} />
               <DeleteAccount profile={profile} />
             </div>
           )}
@@ -463,6 +465,58 @@ function Password({ profile, onSaved }: EditorProps) {
             </motion.form>
           )}
         </AnimatePresence>
+      </div>
+    </Section>
+  );
+}
+
+// ── Notifications: the optional report-ready email ───────────────────────────
+
+function Notifications({ profile, onSaved }: EditorProps) {
+  const on = profile.email_reports !== false;
+  const [busy, setBusy] = useState(false);
+
+  const toggle = async () => {
+    setBusy(true);
+    try {
+      onSaved(await authApi.updateProfile({ email_reports: !on }));
+      toast.success(on ? "Report emails turned off." : "Report emails turned on.");
+    } catch (err) {
+      toast.error(messageOf(err, "The setting could not be saved."));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Section title="Notifications">
+      <div className={GROUP}>
+        <SettingRow
+          icon={<BellRing />}
+          title="Email me when a report is ready"
+          note="Account and security emails are always sent."
+          action={
+            <button
+              type="button"
+              role="switch"
+              aria-checked={on}
+              aria-label="Email me when a report is ready"
+              onClick={toggle}
+              disabled={busy}
+              className={`relative h-7 w-12 shrink-0 rounded-full border transition-colors disabled:opacity-60 ${
+                on
+                  ? "border-transparent bg-[color:var(--signal)]"
+                  : "border-white/12 bg-white/[0.06]"
+              }`}
+            >
+              <span
+                className={`absolute left-[3px] top-1/2 h-5 w-5 -translate-y-1/2 rounded-full shadow-[0_2px_6px_oklch(0_0_0/0.4)] transition-transform duration-200 ${
+                  on ? "translate-x-5 bg-[color:var(--on-signal)]" : "bg-foreground/70"
+                }`}
+              />
+            </button>
+          }
+        />
       </div>
     </Section>
   );

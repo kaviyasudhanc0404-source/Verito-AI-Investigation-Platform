@@ -1,7 +1,7 @@
 """
 api/auth.py
 -----------
-Authentication endpoints: signup, login, Google login, current user profile.
+Authentication endpoints: signup, login, Google login, password reset, current user profile.
 """
 
 from contextlib import nullcontext
@@ -12,8 +12,10 @@ from app.core.exceptions import BadRequestException
 from app.dependencies.auth import client_ip, get_current_user
 from app.schemas.auth import (
     DeleteAccountRequest,
+    ForgotPasswordRequest,
     GoogleLoginRequest,
     LoginRequest,
+    ResetPasswordRequest,
     SignupRequest,
     TokenResponse,
     UpdateProfileRequest,
@@ -56,6 +58,21 @@ async def google_login(body: GoogleLoginRequest) -> TokenResponse:
     """
     user = await auth_service.google_login(id_token=body.id_token)
     return auth_service.make_token_response(user)
+
+
+@router.post("/forgot-password", status_code=202)
+async def forgot_password(body: ForgotPasswordRequest, ip: str = Depends(client_ip)) -> dict:
+    """Email a reset link if the account exists. The answer is the same either way."""
+    async with throttle.guard("reset_request", email=str(body.email), ip=ip):
+        await auth_service.request_password_reset(str(body.email))
+    return {"detail": "If an account exists for that email, a reset link is on its way."}
+
+
+@router.post("/reset-password", status_code=204)
+async def reset_password(body: ResetPasswordRequest, ip: str = Depends(client_ip)) -> None:
+    """Set a new password with the emailed token; every existing session is signed out."""
+    async with throttle.guard("reset", ip=ip):
+        await auth_service.reset_password(body.token, body.password)
 
 
 @router.get("/me", response_model=UserResponse)

@@ -1,10 +1,17 @@
 """
 services/auth_service.py
 -------------------------
-Business logic for authentication: signup, login, Google login.
+Business logic for authentication: signup, login, Google login, profile and password reset.
+
+Password reset: a random token is emailed (only its SHA-256 hash is stored, on the user as
+`password_reset`), it expires after PASSWORD_RESET_MINUTES and works once. Using it sets
+`sessions_valid_after`, which signs out every session issued before (dependencies/auth.py).
 """
 
+import hashlib
 import logging
+import secrets
+from datetime import timedelta
 from typing import Optional
 
 import firebase_admin
@@ -14,8 +21,9 @@ from app.core.config import get_settings
 from app.core.exceptions import ConflictException, UnauthorizedException, BadRequestException
 from app.core.security import hash_password, verify_password, create_access_token
 from app.database import collections
+from app.services import mail_service
 from app.utils.id_generator import new_user_id
-from app.utils.datetime_utils import utcnow
+from app.utils.datetime_utils import as_utc, utcnow
 
 settings = get_settings()
 
@@ -78,6 +86,7 @@ async def signup(name: str, email: str, password: str) -> dict:
         "created_at": utcnow(),
     }
     await collections.users().insert_one(user_doc)
+    mail_service.welcome(user_doc)
     return user_doc
 
 
@@ -137,6 +146,7 @@ async def google_login(id_token: str) -> dict:
         "created_at": utcnow(),
     }
     await collections.users().insert_one(user_doc)
+    mail_service.welcome(user_doc)
     return user_doc
 
 
@@ -170,8 +180,8 @@ async def update_profile(
         if await _find_user_by_email(email):
             raise ConflictException("An account with this email already exists.")
         updates["email"] = email
-    for key in ("date_of_birth", "phone", "phone_country", "role"):
-        if key in details:
+    for key in ("date_of_birth", "phone", "phone_country", "role", "email_reports"):
+        if key in details and not (key == "email_reports" and details[key] is None):
             value = details[key]
             updates[key] = value.isoformat() if hasattr(value, "isoformat") else value
     if new_password:
@@ -180,7 +190,51 @@ async def update_profile(
         updates["password_hash"] = hash_password(new_password)
     if updates:
         await collections.users().update_one({"_id": user["_id"]}, {"$set": updates})
-    return {**user, **updates}
+    updated = {**user, **updates}
+    if new_password:
+        mail_service.password_changed(updated, added=not user.get("password_hash"))
+    return updated
+
+
+# ── Password reset ────────────────────────────────────────────────────────────
+
+_EXPIRED_LINK = "This reset link has expired or was already used. Request a new one."
+
+
+def _token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+async def request_password_reset(email: str) -> None:
+    """Email a reset link when the account exists. Says nothing either way, so the form cannot
+    be used to find out who has an account; a new request replaces the previous link."""
+    user = await _find_user_by_email(email)
+    if not user:
+        return
+    token = secrets.token_urlsafe(32)
+    expires_at = utcnow() + timedelta(minutes=settings.password_reset_minutes)
+    await collections.users().update_one({"_id": user["_id"]}, {"$set": {
+        "password_reset": {"token_hash": _token_hash(token), "expires_at": expires_at}}})
+    mail_service.password_reset(user, token)
+
+
+async def reset_password(token: str, new_password: str) -> dict:
+    """Set a new password with an emailed token; the token then stops working and every
+    existing session is signed out."""
+    token_hash = _token_hash(token)
+    user = await collections.users().find_one({"password_reset.token_hash": token_hash})
+    if not user or as_utc(user["password_reset"]["expires_at"]) <= utcnow():
+        raise BadRequestException(_EXPIRED_LINK)
+    had_password = bool(user.get("password_hash"))
+    changes = {"password_hash": hash_password(new_password), "sessions_valid_after": utcnow()}
+    result = await collections.users().update_one(
+        {"_id": user["_id"], "password_reset.token_hash": token_hash},     # used once, even when raced
+        {"$set": changes, "$unset": {"password_reset": ""}})
+    if not result.modified_count:
+        raise BadRequestException(_EXPIRED_LINK)
+    updated = {**user, **changes}
+    mail_service.password_changed(updated, added=not had_password)
+    return updated
 
 
 def delete_google_user(google_uid: str) -> None:

@@ -29,7 +29,7 @@ from datetime import timedelta
 from app.core.config import get_settings
 from app.core.exceptions import BadRequestException, ConflictException
 from app.database import collections
-from app.services import activity
+from app.services import activity, mail_service
 from app.utils.datetime_utils import utcnow
 from app.workflows import pipeline
 
@@ -180,10 +180,22 @@ async def _execute(inv: dict, emitter: RunEmitter, review_plan: bool, approved_p
         {"$set": {"run.status": run_status, "run.finished_at": utcnow(), "run.heartbeat_at": utcnow()}},
     )
     await activity.record(investigation_id, activity.SYSTEM, "run", _OUTCOME.get(run_status, "The run ended."))
+    if run_status == "completed":
+        await _email_report_ready(inv)
     try:
         await emitter.emit("run_finished", {"status": run_status})
     except asyncio.CancelledError:
         pass
+
+
+async def _email_report_ready(inv: dict) -> None:
+    """Tell the owner the report is ready (mail_service respects their setting)."""
+    try:
+        user = await collections.users().find_one({"_id": inv["user_id"]})
+        if user:
+            mail_service.report_ready(user, inv["_id"])
+    except Exception:                              # an email must never break finishing a run
+        logger.exception("Could not queue the report-ready email")
 
 
 async def _heartbeat(investigation_id: str, run_id: str) -> None:

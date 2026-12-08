@@ -257,6 +257,17 @@ function AuthPage() {
               onChange={(e) => setPassword(e.target.value)}
               required
             />
+            {mode === "login" && (
+              <div className="-mt-1 flex justify-end">
+                <Link
+                  to="/reset-password"
+                  search={email.trim() ? { email: email.trim() } : {}}
+                  className="-my-1 py-1 text-[12.5px] text-foreground/55 underline-offset-2 transition hover:text-[color:var(--signal)] hover:underline"
+                >
+                  Forgot password?
+                </Link>
+              </div>
+            )}
 
             <AnimatePresence initial={false}>
               {mode === "signup" && (
