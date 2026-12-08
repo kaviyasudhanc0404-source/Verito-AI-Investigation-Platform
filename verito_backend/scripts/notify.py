@@ -2,7 +2,7 @@
 scripts/notify.py
 -----------------
 Shared by the maintenance scripts that GitHub Actions runs (keepalive.py, backup_db.py):
-settings from the environment (or backend/.env for a local run), small JSON requests with the
+settings from the environment (or verito_backend/.env for a local run), small JSON requests with the
 standard library, and alert emails through Brevo in the Verito layout (app/emails, which is
 standard-library only too, so the workflows need no extra packages).
 
@@ -24,7 +24,7 @@ TIMEOUT = 30  # seconds per request
 
 
 def load_local_env() -> None:
-    """For a local run: fill missing settings from backend/.env (GitHub passes them as env vars)."""
+    """For a local run: fill missing settings from verito_backend/.env (GitHub passes them as env vars)."""
     path = Path(__file__).resolve().parents[1] / ".env"
     if not path.is_file():
         return

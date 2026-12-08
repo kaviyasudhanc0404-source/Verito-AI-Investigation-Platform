@@ -43,7 +43,7 @@ tests/             offline unit + pipeline tests; live checks opt-in
 ## Setup (local)
 
 ```bash
-cd backend
+cd verito_backend
 python -m venv venv && venv\Scripts\activate        # Windows   (source venv/bin/activate elsewhere)
 pip install -r requirements-dev.txt
 copy .env.example .env                               # then fill in the keys
@@ -135,5 +135,5 @@ Never upload the answer key as evidence.
 
 ## Deployment
 
-See [../DEPLOYMENT.md](../DEPLOYMENT.md). In short: `cd backend && fastapi login && fastapi deploy`, then set the
+See [../DEPLOYMENT.md](../DEPLOYMENT.md). In short: `cd verito_backend && fastapi login && fastapi deploy`, then set the
 variables from `.env.example` with `fastapi cloud env set --secret NAME "value"`.

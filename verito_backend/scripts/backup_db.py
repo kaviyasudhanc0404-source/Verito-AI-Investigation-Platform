@@ -16,7 +16,7 @@ are deleted with all their stored versions, so B2 does not keep paying for old c
 Restore never touches the live database: it only fills a new, empty one. Check it, then point
 the app at it with MONGODB_DATABASE; the app recreates its indexes when it starts.
 
-Settings (GitHub repository secrets; for a local run they are read from backend/.env):
+Settings (GitHub repository secrets; for a local run they are read from verito_backend/.env):
   MONGODB_URI, MONGODB_DATABASE (default "verito")
   S3_ENDPOINT, S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY   the app's bucket
   BREVO_API_KEY, ALERT_EMAIL      a failed scheduled backup is emailed (see scripts/notify.py)

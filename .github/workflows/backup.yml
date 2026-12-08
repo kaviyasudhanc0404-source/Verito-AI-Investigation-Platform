@@ -1,5 +1,5 @@
 # Weekly MongoDB backup into the private storage bucket (backups/mongodb/, newest 8 kept).
-# See backend/scripts/backup_db.py; secrets: DEPLOYMENT.md, section 6. The keep-alive workflow keeps
+# See verito_backend/scripts/backup_db.py; secrets: DEPLOYMENT.md, section 6. The keep-alive workflow keeps
 # this one enabled through GitHub's 60-day pause.
 name: Back up the database
 
@@ -25,11 +25,11 @@ jobs:
           python-version: "3.12"
 
       - name: Install the database and storage clients (the app's pinned versions)
-        working-directory: backend
+        working-directory: verito_backend
         run: pip install --quiet $(grep -E '^(pymongo|boto3|pydantic-settings)==' requirements.txt)
 
       - name: Back up
-        working-directory: backend
+        working-directory: verito_backend
         env:
           MONGODB_URI: ${{ secrets.MONGODB_URI }}
           MONGODB_DATABASE: ${{ secrets.MONGODB_DATABASE }}

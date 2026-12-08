@@ -5,7 +5,7 @@ End-to-end smoke test: create a case, upload a folder of evidence through the re
 storage layer, run the orchestrator with the live LLM / vision / vector services,
 print the orchestrator's decisions, and score the report with the Accuracy Scorecard.
 
-    cd backend
+    cd verito_backend
     python -m scripts.smoke_case ../CASE_FILES --keep
     python -m scripts.smoke_case ../CASE_FILES --email you@example.com --out evals/results/latest.md
 

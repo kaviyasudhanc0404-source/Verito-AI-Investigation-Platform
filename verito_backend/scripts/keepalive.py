@@ -15,7 +15,7 @@ shown or stored anywhere. A service whose settings are missing is skipped, not f
 GitHub pauses scheduled workflows in public repositories after 60 days without commits, so from
 day 50 each run also emails a reminder to make a commit (or run the workflow by hand).
 
-Settings (GitHub repository secrets; for a local run they are read from backend/.env):
+Settings (GitHub repository secrets; for a local run they are read from verito_backend/.env):
   QDRANT_URL, QDRANT_API_KEY      the Qdrant Cloud cluster
   MONGODB_URI                     the MongoDB Atlas connection string
   BACKEND_URL                     the deployed API, e.g. https://<your-api>.fastapicloud.dev

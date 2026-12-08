@@ -5,11 +5,47 @@ Async MongoDB Atlas connection using Motor (async PyMongo driver).
 The client is created once at startup and shared across all requests.
 """
 
+import logging
+
 from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
+from pymongo.errors import ConfigurationError
 
 from app.core.config import get_settings
 
 settings = get_settings()
+logger = logging.getLogger(__name__)
+
+# A mongodb+srv:// address is looked up in DNS (SRV + TXT records) before connecting. Home
+# routers and some ISPs time out on those lookups now and then, so a failed lookup is retried
+# once through public resolvers instead of stopping the server.
+PUBLIC_DNS = ["1.1.1.1", "8.8.8.8", "9.9.9.9"]
+
+
+def _use_public_dns() -> None:
+    """Point dnspython, which pymongo uses for mongodb+srv:// lookups, at public resolvers."""
+    from dns import resolver
+
+    public = resolver.Resolver(configure=False)
+    public.nameservers = PUBLIC_DNS
+    resolver.default_resolver = public
+
+
+def _new_client() -> AsyncIOMotorClient:
+    try:
+        return AsyncIOMotorClient(settings.mongodb_uri)
+    except ConfigurationError as exc:
+        if not settings.mongodb_uri.startswith("mongodb+srv://"):
+            raise
+        logger.warning("MongoDB DNS lookup failed on this network (%s); retrying with public DNS",
+                       str(exc).split(";")[0])
+    _use_public_dns()
+    try:
+        return AsyncIOMotorClient(settings.mongodb_uri)
+    except ConfigurationError as exc:
+        raise ConfigurationError(
+            "Could not look up the MongoDB Atlas address, even through public DNS. Check the "
+            "internet connection and the host name in MONGODB_URI. " + str(exc).split(";")[0]
+        ) from None
 
 # Module-level client — initialised in lifespan, used everywhere
 _client: AsyncIOMotorClient | None = None
@@ -30,7 +66,7 @@ def get_database() -> AsyncIOMotorDatabase:
 async def connect() -> None:
     """Open the MongoDB connection. Called during FastAPI startup."""
     global _client
-    _client = AsyncIOMotorClient(settings.mongodb_uri)
+    _client = _new_client()
     # Ping to verify the connection is working
     await _client.admin.command("ping")
     print("✅  MongoDB Atlas connected")

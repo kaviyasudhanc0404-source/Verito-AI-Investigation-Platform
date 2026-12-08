@@ -3,12 +3,12 @@ scripts/publish_sample_case.py
 ------------------------------
 Publish a finished case as the one-click sample case ("Try a sample case" in the app).
 
-    cd backend
+    cd verito_backend
     python -m scripts.publish_sample_case <investigation_id> [--title "Sample · Hospital procurement review"]
 
 Copies the case — original files into the configured storage, report, agent results, run
 history and indexed chunks — into a template owned by no user, removes the previous
-template when no user's sample copy still reads its files, and prints the SAMPLE_CASE_ID to set (backend/.env locally, `fastapi cloud env
+template when no user's sample copy still reads its files, and prints the SAMPLE_CASE_ID to set (verito_backend/.env locally, `fastapi cloud env
 set SAMPLE_CASE_ID …` in production). Users then get their own copy in seconds, with no AI calls.
 """
 

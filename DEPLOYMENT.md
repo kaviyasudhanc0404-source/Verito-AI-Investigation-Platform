@@ -33,7 +33,7 @@ fastapi login            # opens the browser
 fastapi deploy           # reads pyproject.toml → entrypoint app.main:app, dependencies, Python version
 ```
 
-Then set the environment variables. Every key in `backend/.env.example` is listed; use `--secret` for credentials:
+Then set the environment variables. Every key in `verito_backend/.env.example` is listed; use `--secret` for credentials:
 
 ```bash
 fastapi cloud env set --secret MONGODB_URI "mongodb+srv://…"
@@ -97,12 +97,12 @@ Create a free Sentry account with two projects, **FastAPI** and **React**, and s
 `SENTRY_DSN` (API) and `VITE_SENTRY_DSN` (Vercel). Without them nothing is loaded or sent.
 Reports carry the error and where it happened, never case data: no user details, cookies, headers,
 request bodies, query strings, AI prompts, stack-frame variables or console output, and share-link
-tokens are masked (`backend/app/core/monitoring.py`, `verito_frontend/src/lib/error-reporting.ts`).
+tokens are masked (`verito_backend/app/core/monitoring.py`, `verito_frontend/src/lib/error-reporting.ts`).
 
 ### Emails (Brevo)
 
 Verito sends six emails, all in one dark, responsive Verito layout with a plain-text copy
-(`backend/app/emails/templates.py`):
+(`verito_backend/app/emails/templates.py`):
 
 | Email | When |
 |---|---|
@@ -141,7 +141,7 @@ plans allow 300 emails a day.
 ## 5. Keep the free services alive (GitHub Actions)
 
 A free Qdrant cluster is **suspended after 7 days without use and deleted after 4 weeks**. The workflow
-`.github/workflows/keepalive.yml` runs `backend/scripts/keepalive.py` to prevent that:
+`.github/workflows/keepalive.yml` runs `verito_backend/scripts/keepalive.py` to prevent that:
 
 | Check | Schedule | What it does |
 |---|---|---|
@@ -169,11 +169,11 @@ alive** → **Enable workflow** (then **Run workflow**).
 | `ALERT_EMAIL` | where alerts go; must be a verified Brevo sender unless you also set `BREVO_SENDER_EMAIL` |
 
 Then **Actions** → **Keep services alive** → **Run workflow** → `all` once, and check that every line
-reads `OK`. Locally: `cd backend && python -m scripts.keepalive all` (reads `backend/.env`); `python -m scripts.keepalive --test-email` sends one test alert to check the Brevo setup.
+reads `OK`. Locally: `cd verito_backend && python -m scripts.keepalive all` (reads `verito_backend/.env`); `python -m scripts.keepalive --test-email` sends one test alert to check the Brevo setup.
 
 ## 6. Weekly database backups (GitHub Actions)
 
-`.github/workflows/backup.yml` runs `backend/scripts/backup_db.py` every Sunday. It exports the
+`.github/workflows/backup.yml` runs `verito_backend/scripts/backup_db.py` every Sunday. It exports the
 MongoDB database (every collection except the `llm_cache` and `usage_events` caches) into one
 compressed file under `backups/mongodb/` in your **private** storage bucket and keeps the newest 8
 (about two months). Old backups are deleted with every stored version, so B2 stops charging for them.
@@ -195,7 +195,7 @@ The keep-alive workflow keeps this one enabled through GitHub's 60-day pause.
 **Restore.** Restoring never touches the live database; it fills a new, empty one:
 
 ```bash
-cd backend
+cd verito_backend
 python -m scripts.backup_db list                                         # newest first
 python -m scripts.backup_db restore backups/mongodb/verito-<time>.jsonl.gz --into verito_restored --yes
 ```

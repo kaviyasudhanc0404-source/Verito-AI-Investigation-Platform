@@ -1,5 +1,5 @@
 # Keeps Verito's free-plan services in use and emails an alert (Brevo) when something is wrong.
-# The checks only read; see backend/scripts/keepalive.py. Secrets: DEPLOYMENT.md, section 5.
+# The checks only read; see verito_backend/scripts/keepalive.py. Secrets: DEPLOYMENT.md, section 5.
 name: Keep services alive
 
 on:
@@ -35,7 +35,7 @@ jobs:
         run: pip install --quiet "pymongo[srv]>=4.9,<5"
 
       - name: Run the checks
-        working-directory: backend
+        working-directory: verito_backend
         env:
           SCHEDULE: ${{ github.event.schedule }}
           CHOSEN: ${{ inputs.checks }}

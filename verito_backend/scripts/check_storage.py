@@ -3,7 +3,7 @@ scripts/check_storage.py
 ------------------------
 Check the configured evidence storage end to end: write, read back and delete a small file.
 
-    cd backend
+    cd verito_backend
     python -m scripts.check_storage
 
 Prints which backend is active (local / s3) and whether the bucket accepts this key.

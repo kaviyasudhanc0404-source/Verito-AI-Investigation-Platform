@@ -57,14 +57,14 @@ Measured on `CASE_FILES`: a 29-file hospital procurement case with 15 ground-tru
 
 ¹ After two rule fixes found by the scorecard. A password reset that follows failed sign-ins is now reported as low priority, and a shared town or postal code no longer counts as a shared home address. Both have regression tests.
 
-Reproduce: `cd backend && python -m scripts.smoke_case ../CASE_FILES` (or score any finished case with
+Reproduce: `cd verito_backend && python -m scripts.smoke_case ../CASE_FILES` (or score any finished case with
 `python -m scripts.eval_report --investigation <id>`).
 
 ## Repository
 
 | Path | |
 |---|---|
-| [backend/](backend/README.md) | FastAPI service: orchestrator, agents, parsers, evals, tests |
+| [verito_backend/](verito_backend/README.md) | FastAPI service: orchestrator, agents, parsers, evals, tests |
 | [verito_frontend/](verito_frontend/) | TanStack Start web app |
 | [DEPLOYMENT.md](DEPLOYMENT.md) | step-by-step free deployment (Vercel + FastAPI Cloud) |
 | `CASE_FILES/` | the sample case (fictional). `CASE_FILES_ANSWER_KEY.md` is its answer key; never upload it as evidence |

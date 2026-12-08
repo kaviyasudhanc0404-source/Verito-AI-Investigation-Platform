@@ -1,6 +1,6 @@
 # FastAPI Cloud reads this file: the app entrypoint, the Python version and the dependencies.
 # Keep [project].dependencies in sync with requirements.txt (used by pip / other hosts).
-# Deploy:  cd backend && fastapi login && fastapi deploy
+# Deploy:  cd verito_backend && fastapi login && fastapi deploy
 
 [project]
 name = "verito-backend"

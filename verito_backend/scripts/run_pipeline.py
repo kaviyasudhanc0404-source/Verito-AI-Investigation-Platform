@@ -4,7 +4,7 @@ scripts/run_pipeline.py
 Run the full investigation pipeline for an existing investigation from the
 command line, print the live agent activity, then print the saved report.
 
-    cd backend
+    cd verito_backend
     python -m scripts.run_pipeline <investigation_id>
 
 Uses the same MongoDB / Qdrant / Groq settings as the API (.env). The
