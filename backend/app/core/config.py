@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     groq_timeout_seconds: float = 60.0
     groq_connect_timeout_seconds: float = 10.0
     groq_max_attempts: int = 5           # per request, for rate limits / timeouts / 5xx
+    # The home-page assistant's own key. It also stands in for GROQ_API_KEY while that key's
+    # daily quota is used up, so analysis keeps running. Empty = the assistant uses GROQ_API_KEY.
+    groq_chatbot_api_key: str = ""
 
     # Report quality gate — see app/services/validation.py
     quality_gate_policy: str = "partial"          # warn | partial | block

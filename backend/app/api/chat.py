@@ -33,6 +33,8 @@ router = APIRouter(prefix="/chat", tags=["Chat"])
 _HISTORY_MESSAGES = 10
 _MAX_QUESTION = 2000
 _MAX_AUDIO_BYTES = 10 * 1024 * 1024
+# What Whisper tends to "hear" in silence or noise; such a transcript means nothing was said.
+_SILENCE = {"you", "thank you", "thanks", "thanks for watching", "bye", "okay"}
 
 
 def _question(body: ChatRequest, inv: dict) -> str:
@@ -65,18 +67,24 @@ async def _save(inv: dict, question: str, answer: str, refs: list[str]) -> list[
     return saved
 
 
-@router.post("/transcribe")
-async def transcribe(audio: UploadFile = File(...), _user: dict = Depends(get_current_user)) -> dict:
+async def speech_to_text(audio: UploadFile, api_key: str = "") -> dict:
+    """A microphone recording as text (Ask Verito, and the home-page guide with its own key)."""
     data = await audio.read(_MAX_AUDIO_BYTES + 1)
     if not data:
         raise BadRequestException("No audio received.")
     if len(data) > _MAX_AUDIO_BYTES:
         raise BadRequestException("Recordings are limited to 10 MB.")
     try:
-        text = await transcribe_audio(data, audio.filename or "voice.webm")
+        text = await transcribe_audio(data, audio.filename or "voice.webm", api_key=api_key)
     except Exception as exc:
         raise BadRequestException(f"Speech could not be transcribed ({failure_reason(exc)}).") from exc
-    return {"text": text.strip()}
+    text = text.strip()
+    return {"text": "" if text.lower().strip(" .!?") in _SILENCE else text}
+
+
+@router.post("/transcribe")
+async def transcribe(audio: UploadFile = File(...), _user: dict = Depends(get_current_user)) -> dict:
+    return await speech_to_text(audio)
 
 
 @router.post("/{investigation_id}", response_model=list[ChatMessageResponse])

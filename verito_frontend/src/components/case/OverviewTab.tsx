@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { ArrowRight, Check, Loader2, Pencil, Trash2, X } from "lucide-react";
 import { Glyph } from "@/components/brand/Glyph";
-import { evidenceApi, investigationsApi } from "@/lib/api";
+import { evidenceApi } from "@/lib/api";
 import type { CaseRecord, EvidenceItem } from "@/lib/investigation";
 import { messageOf, toast } from "@/lib/toast";
 import { KindIcon } from "@/components/Composer";
@@ -151,7 +151,7 @@ export function OverviewTab({
   return (
     <div className="grid gap-4 lg:grid-cols-3">
       {/* The brief */}
-      <section className="glass rounded-3xl p-6 md:p-7 lg:col-span-2">
+      <section className="glass rounded-3xl p-5 sm:p-6 md:p-7 lg:col-span-2">
         <div className="flex items-center justify-between">
           <div className="eyebrow">The brief</div>
           {!editing && !locked && (
@@ -173,7 +173,7 @@ export function OverviewTab({
               onChange={(e) => setPrompt(e.target.value)}
               rows={4}
               autoFocus
-              className="w-full resize-y rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-[15px] focus:border-[color:var(--signal)]/50 focus:outline-none"
+              className="w-full resize-y rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-[16px] focus:border-[color:var(--signal)]/50 focus:outline-none md:text-[15px]"
               placeholder="What should the investigation establish?"
             />
             <div className="flex justify-end gap-2">
@@ -195,7 +195,7 @@ export function OverviewTab({
             </div>
           </div>
         ) : (
-          <p className="mt-4 whitespace-pre-wrap font-[family-name:var(--font-heading)] text-xl leading-snug tracking-tight text-foreground/90 md:text-2xl">
+          <p className="mt-3 whitespace-pre-wrap font-[family-name:var(--font-heading)] text-lg leading-snug tracking-tight text-foreground/90 sm:mt-4 sm:text-xl md:text-2xl">
             {caseRec.prompt || (
               <span className="text-foreground/40">
                 No question yet — the agents will look for anything in the evidence that needs
@@ -207,7 +207,7 @@ export function OverviewTab({
       </section>
 
       {/* Next move */}
-      <section className="float-panel relative flex flex-col overflow-hidden rounded-3xl p-6">
+      <section className="float-panel relative flex flex-col overflow-hidden rounded-3xl p-5 sm:p-6">
         <span
           className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full blur-3xl"
           style={{ background: "oklch(0.55 0.14 35 / 0.3)" }}
@@ -215,13 +215,13 @@ export function OverviewTab({
         />
         <div className="eyebrow relative">Next move</div>
         <p className="relative mt-3 text-sm leading-relaxed text-foreground/75">{next}</p>
-        <dl className="relative mt-5 grid grid-cols-3 gap-2 border-y border-white/[0.07] py-4">
+        <dl className="relative mt-4 grid grid-cols-3 divide-x divide-white/[0.07] rounded-2xl border border-white/[0.07] bg-black/15 py-3 sm:mt-5">
           {[
             ["Files", String(evidence.length)],
             ["Records", records ? records.toLocaleString() : "—"],
             ["Size", formatBytes(bytes)],
           ].map(([label, value]) => (
-            <div key={label}>
+            <div key={label} className="px-3 text-center sm:text-left">
               <dd className="font-[family-name:var(--font-heading)] text-xl font-semibold tracking-tight">
                 {value}
               </dd>
@@ -234,7 +234,7 @@ export function OverviewTab({
         <button
           onClick={onOpenInvestigation}
           disabled={!evidence.length}
-          className="btn-primary relative mt-auto w-full !mt-5"
+          className="btn-primary relative mt-auto w-full !mt-4 sm:!mt-5"
         >
           {caseRec.status === "complete" || caseRec.status === "processing"
             ? "View investigation"
@@ -245,7 +245,7 @@ export function OverviewTab({
 
       {/* Evidence locker */}
       <section
-        className={`glass rounded-3xl p-5 transition md:p-6 lg:col-span-3 ${drag ? "signal-glow" : ""}`}
+        className={`glass rounded-3xl p-4 transition sm:p-5 md:p-6 lg:col-span-3 ${drag ? "signal-glow" : ""}`}
         onDragOver={(e) => {
           if (locked) return;
           e.preventDefault();
@@ -312,7 +312,7 @@ export function OverviewTab({
             </span>
           </button>
         ) : (
-          <ul className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <ul className="mt-4 grid gap-2 sm:mt-5 sm:gap-3 md:grid-cols-2 xl:grid-cols-3">
             {evidence.map((item, i) => {
               const status = item.status ?? "uploaded";
               return (
@@ -321,53 +321,61 @@ export function OverviewTab({
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: Math.min(i * 0.03, 0.4) }}
-                  className="group relative flex flex-col rounded-2xl border border-white/[0.07] bg-white/[0.025] p-4 transition hover:border-white/15 hover:bg-white/[0.04]"
+                  className="group relative flex items-center gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.025] p-3 transition hover:border-white/15 hover:bg-white/[0.04] sm:p-3.5"
                 >
-                  <div className="flex items-start gap-3">
-                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/10 bg-black/20 text-[color:var(--signal)]">
-                      <KindIcon kind={item.kind} className="h-5 w-5" />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-[10.5px] text-foreground/45">
-                          {item.id}
-                        </span>
-                        <span
-                          className={`rounded-full border px-1.5 py-px font-mono text-[9px] uppercase tracking-[0.14em] ${STATUS_CHIP[status] ?? STATUS_CHIP.uploaded}`}
-                        >
-                          {STATUS_LABEL[status] ?? status}
-                        </span>
-                      </div>
-                      <div className="mt-1 line-clamp-2 break-all text-sm leading-snug text-foreground/90">
-                        {item.name}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-foreground/45">
-                    <span>{formatBytes(item.size)}</span>
-                    {item.records ? <span>{item.records} records</span> : null}
-                    {item.sha256 && (
+                  <button
+                    onClick={() => open(item.id)}
+                    className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-white/10 bg-black/20 text-[color:var(--signal)] transition hover:border-[color:var(--signal)]/40"
+                    aria-label={`View ${item.name}`}
+                    title="View extracted text"
+                  >
+                    <KindIcon kind={item.kind} className="h-5 w-5" />
+                  </button>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-[10.5px] text-foreground/45">{item.id}</span>
                       <span
-                        className="inline-flex items-center gap-1 font-mono"
-                        title={`SHA-256 ${item.sha256}`}
+                        className={`rounded-full border px-1.5 py-px font-mono text-[9px] uppercase tracking-[0.14em] ${STATUS_CHIP[status] ?? STATUS_CHIP.uploaded}`}
                       >
-                        <Glyph name="fingerprint" className="h-3 w-3" accent="currentColor" />
-                        {item.sha256.slice(0, 10)}…
+                        {STATUS_LABEL[status] ?? status}
                       </span>
+                    </div>
+                    <div
+                      className="mt-0.5 truncate text-[13.5px] font-medium leading-snug text-foreground/90"
+                      title={item.name}
+                    >
+                      {item.name}
+                    </div>
+                    <div className="mt-0.5 flex min-w-0 items-center gap-x-2.5 overflow-hidden whitespace-nowrap text-[11px] text-foreground/45">
+                      <span>{formatBytes(item.size)}</span>
+                      {item.records ? <span>{item.records} records</span> : null}
+                      {item.sha256 && (
+                        <span
+                          className="inline-flex min-w-0 items-center gap-1 font-mono max-[359px]:hidden"
+                          title={`SHA-256 ${item.sha256}`}
+                        >
+                          <Glyph
+                            name="fingerprint"
+                            className="h-3 w-3 shrink-0"
+                            accent="currentColor"
+                          />
+                          <span className="truncate">{item.sha256.slice(0, 8)}…</span>
+                        </span>
+                      )}
+                    </div>
+                    {item.notes && item.notes.length > 0 && (
+                      <div
+                        className="mt-1 truncate text-[11px] text-orange-300/75"
+                        title={item.notes.join(" ")}
+                      >
+                        {item.notes[0]}
+                      </div>
                     )}
                   </div>
-                  {item.notes && item.notes.length > 0 && (
-                    <div
-                      className="mt-1.5 truncate text-[11px] text-orange-300/75"
-                      title={item.notes.join(" ")}
-                    >
-                      {item.notes[0]}
-                    </div>
-                  )}
-                  <div className="absolute right-2 top-2 flex gap-1 transition md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
+                  <div className="flex shrink-0 flex-col gap-1 transition sm:flex-row md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
                     <button
                       onClick={() => open(item.id)}
-                      className="grid h-8 w-8 place-items-center rounded-lg bg-[color:var(--popover)] text-foreground/60 hover:text-foreground"
+                      className="grid h-9 w-9 place-items-center rounded-lg text-foreground/55 transition hover:bg-white/[0.07] hover:text-foreground max-sm:hidden"
                       aria-label={`View ${item.name}`}
                       title="View extracted text"
                     >
@@ -376,9 +384,13 @@ export function OverviewTab({
                     <button
                       onClick={() => remove(item)}
                       disabled={locked || removing === item.id}
-                      className="grid h-8 w-8 place-items-center rounded-lg bg-[color:var(--popover)] text-foreground/50 hover:text-[color:var(--thread-glow)] disabled:opacity-30"
+                      className="grid h-9 w-9 place-items-center rounded-lg text-foreground/45 transition hover:bg-white/[0.07] hover:text-[color:var(--thread-glow)] disabled:opacity-30"
                       aria-label={`Remove ${item.name}`}
-                      title="Remove from the case"
+                      title={
+                        locked
+                          ? "Evidence cannot change while the agents are running"
+                          : "Remove from the case"
+                      }
                     >
                       {removing === item.id ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -395,26 +407,26 @@ export function OverviewTab({
       </section>
 
       {/* Activity + custody */}
-      <section className="glass self-start rounded-3xl p-5 md:p-6 lg:col-span-2">
+      <section className="glass self-start rounded-3xl p-4 sm:p-5 md:p-6 lg:col-span-2">
         <ActivityLog
           caseId={caseRec.id}
           refreshKey={`${caseRec.status}|${caseRec.run.status}|${caseRec.evidence.length}|${caseRec.prompt}|${caseRec.title}`}
         />
       </section>
-      <section className="glass flex flex-col self-start rounded-3xl p-6">
-        <Glyph name="chain" className="h-6 w-6 text-[color:var(--clear)]" />
-        <div className="mt-3 font-[family-name:var(--font-heading)] text-base font-semibold">
-          Chain of custody
+      <section className="glass flex gap-3.5 self-start rounded-3xl p-5 sm:p-6 lg:flex-col lg:gap-0">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[color:var(--clear)]/10 lg:h-auto lg:w-auto lg:place-items-start lg:bg-transparent">
+          <Glyph name="chain" className="h-5 w-5 text-[color:var(--clear)] lg:h-6 lg:w-6" />
+        </span>
+        <div className="min-w-0">
+          <div className="font-[family-name:var(--font-heading)] text-base font-semibold lg:mt-3">
+            Chain of custody
+          </div>
+          <p className="mt-1 text-[13px] leading-relaxed text-foreground/50 lg:mt-1.5">
+            Every file is fingerprinted (SHA-256) when it is uploaded, so you can later prove the
+            file the agents analysed is the file you provided. Originals are stored privately.
+          </p>
         </div>
-        <p className="mt-1.5 text-[13px] leading-relaxed text-foreground/50">
-          Every file is fingerprinted (SHA-256) when it is uploaded, so you can later prove the file
-          the agents analysed is the file you provided. Originals are stored privately.
-        </p>
       </section>
     </div>
   );
-}
-
-export async function savePrompt(caseId: string, prompt: string) {
-  await investigationsApi.update(caseId, { prompt });
 }

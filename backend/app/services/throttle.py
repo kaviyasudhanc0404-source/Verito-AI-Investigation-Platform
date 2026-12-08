@@ -1,7 +1,7 @@
 """
 services/throttle.py
 --------------------
-Slows down password guessing. Attempts are recorded in MongoDB (usage_events, which expire
+Slows down password guessing and keeps the public assistant fair. Attempts are recorded in MongoDB (usage_events, which expire
 on their own after two days), so the limits hold across every server instance.
 
     async with throttle.guard("login", email=email, ip=ip):
@@ -10,6 +10,8 @@ on their own after two days), so the limits hold across every server instance.
   login     8 failed sign-ins per email, 30 per address, in 15 minutes
   password  8 wrong "current password" checks per account, in 15 minutes
   signup    5 sign-ups per address, in an hour
+  assistant 30 home-page assistant questions per address, in an hour
+  assistant_voice  20 spoken questions (transcriptions) per address, in an hour
 
 The address comes from X-Forwarded-For, which a client can set: the per-email and per-account
 limits are the real protection, the per-address limit a coarse backstop that can never lock
@@ -32,12 +34,17 @@ class Rule:
     window: timedelta
     limits: dict[str, int]          # key name → attempts allowed in the window
     failures_only: bool = True      # count only failed attempts (sign-up counts every attempt)
+    message: str = "Too many attempts."
 
 
 RULES = {
     "login": Rule(timedelta(minutes=15), {"email": 8, "ip": 30}),
     "password": Rule(timedelta(minutes=15), {"user": 8}),
     "signup": Rule(timedelta(hours=1), {"ip": 5}, failures_only=False),
+    "assistant": Rule(timedelta(hours=1), {"ip": 30}, failures_only=False,
+                      message="You have asked a lot of questions in a short time."),
+    "assistant_voice": Rule(timedelta(hours=1), {"ip": 20}, failures_only=False,
+                            message="You have sent a lot of voice questions in a short time."),
 }
 
 
@@ -52,7 +59,7 @@ async def _check(action: str, rule: Rule, keys: dict[str, str]) -> None:
             wait = (as_utc(oldest["at"]) + rule.window - utcnow()).total_seconds() if oldest else 60
             minutes = max(1, math.ceil(wait / 60))
             raise TooManyRequestsException(
-                f"Too many attempts. Please wait {minutes} minute{'s' if minutes != 1 else ''} and try again.")
+                f"{rule.message} Please wait {minutes} minute{'s' if minutes != 1 else ''} and try again.")
 
 
 async def _record(action: str, keys: dict[str, str]) -> None:

@@ -39,6 +39,7 @@ Then set the environment variables. Every key in `backend/.env.example` is liste
 fastapi cloud env set --secret MONGODB_URI "mongodb+srv://…"
 fastapi cloud env set --secret JWT_SECRET "<64-byte hex>"
 fastapi cloud env set --secret GROQ_API_KEY "gsk_…"
+fastapi cloud env set --secret GROQ_CHATBOT_API_KEY "gsk_…"   # home-page assistant; analysis falls back to it
 fastapi cloud env set --secret GEMINI_API_KEY "…"
 fastapi cloud env set --secret QDRANT_URL "https://….cloud.qdrant.io"
 fastapi cloud env set --secret QDRANT_API_KEY "…"

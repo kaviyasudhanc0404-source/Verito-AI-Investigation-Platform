@@ -142,3 +142,43 @@ def test_analyzer_falls_back_to_rules_and_counts_it(monkeypatch):
     assert fallback == 1 and agent.fallbacks == 1 and agent.status == "completed_with_fallback"
     assert extracted["E-001"]["method"] == "rules" and extracted["E-001"]["s"]
     assert "timeout" in agent.lines[-1][1]
+
+
+# ── The chatbot key stands in for the main key ────────────────────────────────
+
+def _rate_limit(window: str):
+    return _status_error(groq.RateLimitError, 429, f"Rate limit reached for model `m` on tokens per {window}: "
+                                                   "Limit 200000, Used 199990. Please try again in 7m30s.")
+
+
+@pytest.fixture
+def keys(monkeypatch):
+    monkeypatch.setattr(llm_service.settings, "groq_api_key", "gsk_main")
+    monkeypatch.setattr(llm_service.settings, "groq_chatbot_api_key", "gsk_spare")
+    monkeypatch.setattr(llm_service, "_main_key_rests_until", 0.0)
+
+
+def test_a_used_up_daily_quota_moves_analysis_to_the_chatbot_key(client, keys):
+    client.script = [_rate_limit("day (TPD)"), _reply("ok")]
+    assert asyncio.run(llm_service.chat_completion(_MESSAGES)) == "ok"
+    assert len(client.calls) == 2 and llm_service._analysis_key() == "gsk_spare"
+    assert llm_service.assistant_key() == "gsk_spare"
+
+
+def test_a_per_minute_limit_keeps_the_main_key(client, keys):
+    client.script = [_rate_limit("minute (TPM)"), _reply("ok")]
+    assert asyncio.run(llm_service.chat_completion(_MESSAGES)) == "ok"
+    assert llm_service._analysis_key() == "gsk_main"
+
+
+def test_the_main_key_returns_once_its_quota_resets(keys, monkeypatch):
+    monkeypatch.setattr(llm_service, "_main_key_rests_until", llm_service.time.monotonic() - 1)
+    assert llm_service._analysis_key() == "gsk_main"
+
+
+def test_without_a_chatbot_key_the_daily_limit_is_simply_reported(client, keys, monkeypatch):
+    monkeypatch.setattr(llm_service.settings, "groq_chatbot_api_key", "")
+    client.script = [_rate_limit("day (TPD)")]
+    with pytest.raises(llm_service.ServiceException, match="rate limit"):
+        asyncio.run(llm_service.chat_completion(_MESSAGES))
+    assert llm_service._analysis_key() == "gsk_main" and llm_service.assistant_key() == "gsk_main"

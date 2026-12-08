@@ -51,10 +51,6 @@ def dimension() -> int:
     return _LOCAL_DIMENSION if provider() == "local" else get_settings().embedding_dimension
 
 
-# Kept for callers that read the constant at import time.
-EMBEDDING_DIMENSION = dimension()
-
-
 def collection_suffix() -> str:
     return f"{provider()}{dimension()}"
 

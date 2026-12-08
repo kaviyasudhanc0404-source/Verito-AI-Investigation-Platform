@@ -222,25 +222,9 @@ def store_evidence_chunks(
     # ── Deduplication: remove existing chunks for this evidence_id ─────────
     # Prevents duplicate vectors when re-processing the same evidence file.
     try:
-        from qdrant_client.models import Filter, FieldCondition, MatchValue
         client.delete(
             collection_name=collection_name(),
-            points_selector=Filter(
-                must=[
-                    FieldCondition(
-                        key="user_id",
-                        match=MatchValue(value=user_id),
-                    ),
-                    FieldCondition(
-                        key="evidence_id",
-                        match=MatchValue(value=evidence_id),
-                    ),
-                    FieldCondition(
-                        key="investigation_id",
-                        match=MatchValue(value=investigation_id),
-                    ),
-                ]
-            ),
+            points_selector=_match(user_id=user_id, evidence_id=evidence_id, investigation_id=investigation_id),
         )
     except Exception:
         pass  # Collection may not exist yet or no prior points — safe to ignore
@@ -288,10 +272,10 @@ def store_evidence_chunks(
 
 def copy_investigation_chunks(source_id: str, user_id: str, investigation_id: str) -> int:
     """Copy a case's indexed chunks (vectors included) to another case — no embedding calls."""
-    from qdrant_client.models import FieldCondition, Filter, MatchValue, PointStruct
+    from qdrant_client.models import PointStruct
 
     client = _get_client()
-    selector = Filter(must=[FieldCondition(key="investigation_id", match=MatchValue(value=source_id))])
+    selector = _match(investigation_id=source_id)
     copied, offset = 0, None
     while True:
         points, offset = client.scroll(collection_name(), scroll_filter=selector, limit=500, offset=offset,
@@ -308,6 +292,14 @@ def copy_investigation_chunks(source_id: str, user_id: str, investigation_id: st
             copied += len(points)
         if offset is None:
             return copied
+
+
+def _match(**fields: str | None):
+    """A Qdrant filter matching every given payload field; fields given as None or "" are left out."""
+    from qdrant_client.models import FieldCondition, Filter, MatchValue
+
+    return Filter(must=[FieldCondition(key=key, match=MatchValue(value=value))
+                        for key, value in fields.items() if value])
 
 
 def _point_id(user_id: str, investigation_id: str, evidence_id: str, chunk_index: int) -> str:
@@ -336,28 +328,11 @@ def query_evidence(
     Returns:
         List of dicts with keys: text, evidence_id, filename, score.
     """
-    from qdrant_client.models import Filter, FieldCondition, MatchValue
-
     from qdrant_client.models import Fusion, FusionQuery, Prefetch
 
     _ensure_collection()
     client = _get_client()
-
-    must = [
-        FieldCondition(
-            key="investigation_id",
-            match=MatchValue(value=investigation_id),
-        )
-    ]
-    if user_id:
-        must.append(
-            FieldCondition(
-                key="user_id",
-                match=MatchValue(value=user_id),
-            )
-        )
-
-    search_filter = Filter(must=must)
+    search_filter = _match(investigation_id=investigation_id, user_id=user_id)
 
     prefetch = [Prefetch(query=sparse_vector(query), using="sparse", filter=search_filter, limit=n_results * 4)]
     try:
@@ -401,24 +376,9 @@ def get_investigation_chunks(
     This is used by analysis agents that need complete coverage of the evidence,
     unlike semantic search which returns only the chunks matching a query.
     """
-    from qdrant_client.models import Filter, FieldCondition, MatchValue
-
     _ensure_collection()
     client = _get_client()
-
-    must = [
-        FieldCondition(
-            key="investigation_id",
-            match=MatchValue(value=investigation_id),
-        )
-    ]
-    if user_id:
-        must.append(
-            FieldCondition(
-                key="user_id",
-                match=MatchValue(value=user_id),
-            )
-        )
+    case_filter = _match(investigation_id=investigation_id, user_id=user_id)
 
     chunks: list[dict] = []
     next_page_offset = None
@@ -426,7 +386,7 @@ def get_investigation_chunks(
     while True:
         points, next_page_offset = client.scroll(
             collection_name=collection_name(),
-            scroll_filter=Filter(must=must),
+            scroll_filter=case_filter,
             limit=batch_size,
             offset=next_page_offset,
             with_payload=True,
@@ -470,11 +430,7 @@ def delete_investigation_chunks(investigation_id: str, user_id: str | None = Non
     Chunks are removed from every VERITO collection, including ones made by an earlier
     embedding model, so nothing from a deleted case stays searchable.
     """
-    from qdrant_client.models import Filter, FieldCondition, MatchValue
-
-    conditions = {"investigation_id": investigation_id, "user_id": user_id, "evidence_id": evidence_id}
-    selector = Filter(must=[FieldCondition(key=key, match=MatchValue(value=value))
-                            for key, value in conditions.items() if value])
+    selector = _match(investigation_id=investigation_id, user_id=user_id, evidence_id=evidence_id)
     client = _get_client()
     names = {c.name for c in client.get_collections().collections
              if c.name.startswith(settings.qdrant_collection)}

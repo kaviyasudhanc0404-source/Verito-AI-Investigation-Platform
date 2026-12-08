@@ -15,14 +15,28 @@ import {
 /*
  * The live case board: every agent is a polaroid pinned to a felt board. Red thread
  * is strung as work hands off, a desk lamp follows whoever is working, and a rubber
- * stamp lands when an agent settles. Narrow containers get the same story as a
- * vertical thread.
+ * stamp lands when an agent settles. Wide containers get a 1000 × 640 board with the
+ * case note pinned in its open corner; phones and tablets a compact 3-column board
+ * (the note sits beside or above it).
  */
 
-// Board space: 1000 × 640. (x, y) is where the card's pin sits.
-const W = 1000;
-const H = 640;
-const PIN: Record<AgentId, { x: number; y: number; tilt: number }> = {
+type Pins = Record<AgentId, { x: number; y: number; tilt: number }>;
+interface BoardLayout {
+  /** Board space; (x, y) in `pin` is where a card's pin sits. */
+  w: number;
+  h: number;
+  pin: Pins;
+  /** Card width, and the lamp's size and drop below the pin. */
+  card: string;
+  lamp: string;
+  lampDrop: number;
+  sag: number;
+  note: boolean;
+  /** Where the rubber stamp lands on a card. */
+  stamp: string;
+}
+
+const WIDE_PINS: Pins = {
   collector: { x: 95, y: 40, tilt: -3 },
   analyzer: { x: 275, y: 72, tilt: 2.5 },
   planner: { x: 455, y: 30, tilt: -1.5 },
@@ -33,6 +47,43 @@ const PIN: Record<AgentId, { x: number; y: number; tilt: number }> = {
   challenger: { x: 655, y: 452, tilt: 2.5 },
   subject: { x: 450, y: 420, tilt: -3 },
   report: { x: 225, y: 440, tilt: 1.5 },
+};
+
+// Three columns that snake down the board; the parallel pair (Timeline, Linker) share a row.
+const NARROW_PINS: Pins = {
+  collector: { x: 62, y: 22, tilt: -3 },
+  analyzer: { x: 180, y: 34, tilt: 2 },
+  planner: { x: 298, y: 20, tilt: -2 },
+  validator: { x: 62, y: 186, tilt: 2.5 },
+  linker: { x: 180, y: 176, tilt: -2 },
+  timeline: { x: 298, y: 190, tilt: 3 },
+  researcher: { x: 62, y: 344, tilt: -2 },
+  challenger: { x: 180, y: 334, tilt: 2.5 },
+  subject: { x: 298, y: 348, tilt: -3 },
+  report: { x: 180, y: 500, tilt: 1.5 },
+};
+
+const WIDE: BoardLayout = {
+  w: 1000,
+  h: 640,
+  pin: WIDE_PINS,
+  card: "w-[14.5%]",
+  lamp: "h-[70%] w-[46%]",
+  lampDrop: 80,
+  sag: 30,
+  note: true,
+  stamp: "bottom-[7%] right-[5%] text-[clamp(8px,0.95cqw,11px)]",
+};
+const NARROW: BoardLayout = {
+  w: 360,
+  h: 632,
+  pin: NARROW_PINS,
+  card: "w-[30%]",
+  lamp: "h-[36%] w-[72%]",
+  lampDrop: 56,
+  sag: 16,
+  note: false,
+  stamp: "bottom-[36%] right-[6%] text-[8px]", // on the photo: the caption stays readable
 };
 
 const STAMP: Partial<Record<AgentStatus, { label: string; ink: string }>> = {
@@ -214,14 +265,15 @@ export function BoardStatus({ runs, className = "" }: { runs: AgentRun[]; classN
 
 // ── Wide layout: the board ──────────────────────────────────────────────────
 
-function thread(a: AgentId, b: AgentId) {
-  const p = PIN[a];
-  const q = PIN[b];
-  const sag = 30 + Math.hypot(q.x - p.x, q.y - p.y) * 0.12;
+function thread(layout: BoardLayout, a: AgentId, b: AgentId) {
+  const p = layout.pin[a];
+  const q = layout.pin[b];
+  const sag = layout.sag + Math.hypot(q.x - p.x, q.y - p.y) * 0.12;
   return `M${p.x},${p.y} Q${(p.x + q.x) / 2},${(p.y + q.y) / 2 + sag} ${q.x},${q.y}`;
 }
 
-function Board({ runs }: { runs: AgentRun[] }) {
+function Board({ runs, layout }: { runs: AgentRun[]; layout: BoardLayout }) {
+  const { w: W, h: H, pin: PIN } = layout;
   const status = useMemo(
     () => Object.fromEntries(runs.map((r) => [r.id, r.status])) as Record<AgentId, AgentStatus>,
     [runs],
@@ -238,12 +290,15 @@ function Board({ runs }: { runs: AgentRun[] }) {
       {/* desk lamp */}
       {lit && (
         <motion.div
-          className="pointer-events-none absolute h-[70%] w-[46%] -translate-x-1/2 -translate-y-1/2 rounded-full"
+          className={`pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full ${layout.lamp}`}
           style={{
             background: "radial-gradient(closest-side, oklch(0.9 0.06 75 / 0.24), transparent)",
           }}
           initial={false}
-          animate={{ left: `${(PIN[lit].x / W) * 100}%`, top: `${((PIN[lit].y + 80) / H) * 100}%` }}
+          animate={{
+            left: `${(PIN[lit].x / W) * 100}%`,
+            top: `${((PIN[lit].y + layout.lampDrop) / H) * 100}%`,
+          }}
           transition={{ type: "spring", stiffness: 50, damping: 16 }}
         />
       )}
@@ -254,7 +309,7 @@ function Board({ runs }: { runs: AgentRun[] }) {
         aria-hidden
       >
         {AGENT_FLOW.map(([a, b]) => {
-          const d = thread(a, b);
+          const d = thread(layout, a, b);
           const live = isSettled(status[a]) && status[b] === "running";
           const strung = isFinished(status[b]);
           const dead = status[b] === "failed" || status[b] === "skipped" || status[b] === "blocked";
@@ -326,7 +381,7 @@ function Board({ runs }: { runs: AgentRun[] }) {
             }}
             transition={{ delay: i * 0.04, type: "spring", stiffness: 160, damping: 18 }}
             whileHover={{ rotate: 0, scale: 1.08, zIndex: 30 }}
-            className="absolute z-10 w-[14.5%] -translate-x-1/2 text-left"
+            className={`absolute z-10 -translate-x-1/2 text-left ${layout.card}`}
             style={{ left: `${(p.x / W) * 100}%`, top: `${(p.y / H) * 100}%` }}
           >
             <span
@@ -352,88 +407,40 @@ function Board({ runs }: { runs: AgentRun[] }) {
               <div className="mt-[3%] truncate font-mono text-[8.5px] uppercase tracking-[0.14em] opacity-55">
                 {CAPTION[st]}
               </div>
-              <Stamp
-                status={st}
-                className="absolute bottom-[7%] right-[5%] text-[clamp(8px,0.95cqw,11px)]"
-              />
+              <Stamp status={st} className={`absolute ${layout.stamp}`} />
             </div>
           </motion.button>
         );
       })}
 
       {/* the case note in the open corner of the board */}
-      <div className="absolute left-[3%] top-[42%] w-[33%] rounded-xl border border-white/10 bg-[oklch(0.15_0.01_var(--hue)/0.85)] p-4 backdrop-blur-sm">
-        <BoardStatus runs={runs} />
-      </div>
+      {layout.note && (
+        <div className="absolute left-[3%] top-[42%] w-[33%] rounded-xl border border-white/10 bg-[oklch(0.15_0.01_var(--hue)/0.85)] p-4 backdrop-blur-sm">
+          <BoardStatus runs={runs} />
+        </div>
+      )}
     </div>
   );
 }
 
-// ── Narrow layout: a vertical thread ────────────────────────────────────────
-
-function ThreadList({ runs }: { runs: AgentRun[] }) {
-  return (
-    <div className="space-y-4">
-      <div className="glass rounded-2xl p-4">
-        <BoardStatus runs={runs} />
-      </div>
-      <ol className="relative space-y-3 pl-7">
-        <span className="absolute bottom-4 left-[9px] top-4 w-px bg-[color:var(--thread)]/50" />
-        {AGENTS.map((agent, i) => {
-          const run = runs.find((r) => r.id === agent.id);
-          const st = run?.status ?? "idle";
-          const running = st === "running";
-          return (
-            <motion.li
-              key={agent.id}
-              initial={{ opacity: 0, x: -8 }}
-              animate={{ opacity: st === "idle" ? 0.55 : 1, x: 0 }}
-              transition={{ delay: i * 0.03 }}
-              className="relative"
-            >
-              <span className={`pin absolute -left-[25px] top-4 ${running ? "live" : ""}`} />
-              <button
-                type="button"
-                onClick={() => focusNotes(agent.id)}
-                className={`paper relative flex w-full items-center gap-3 overflow-hidden rounded-[4px] p-2 pl-3 pr-3 text-left ${running ? "signal-glow" : ""}`}
-              >
-                <span
-                  className="absolute inset-y-0 left-0 w-1"
-                  style={{ background: agent.tone }}
-                  aria-hidden
-                />
-                <Exposure agent={agent} status={st} className="h-12 w-14 shrink-0 rounded-[2px]" />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-baseline gap-1.5">
-                    <span className="font-mono text-[9px] opacity-50">
-                      {String(i + 1).padStart(2, "0")}
-                    </span>
-                    <span className="truncate font-serif text-[17px] leading-tight">
-                      {agent.name}
-                    </span>
-                  </div>
-                  <div className="mt-0.5 truncate text-[11.5px] opacity-60">
-                    {running ? lastLine(run) || agent.role : run?.reason || agent.role}
-                  </div>
-                </div>
-                <Stamp status={st} className="shrink-0 text-[9.5px]" />
-              </button>
-            </motion.li>
-          );
-        })}
-      </ol>
-    </div>
-  );
-}
+// ── Narrow layout: the compact board, with the case note beside it (tablets) or above it ──
 
 export function CaseBoard({ runs }: { runs: AgentRun[] }) {
   return (
     <section aria-label="Live case board" className="@container">
       <div className="hidden @4xl:block">
-        <Board runs={runs} />
+        <Board runs={runs} layout={WIDE} />
       </div>
-      <div className="@4xl:hidden">
-        <ThreadList runs={runs} />
+      <div className="grid gap-3 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] @2xl:items-start @2xl:gap-4 @4xl:hidden">
+        <div className="float-panel relative overflow-hidden rounded-[22px] p-4 @2xl:sticky @2xl:top-4">
+          <BoardStatus runs={runs} />
+          <p className="mt-3 border-t border-white/[0.07] pt-3 text-[11.5px] leading-snug text-foreground/45">
+            Tap a card to read that agent's field notes.
+          </p>
+        </div>
+        <div className="mx-auto w-full max-w-[26rem]">
+          <Board runs={runs} layout={NARROW} />
+        </div>
       </div>
     </section>
   );

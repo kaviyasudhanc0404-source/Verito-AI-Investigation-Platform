@@ -13,6 +13,7 @@ import type { SampleCase } from "@/lib/sample";
 import { AGENTS } from "@/lib/investigation";
 import { messageOf, toast } from "@/lib/toast";
 import { useUsage } from "@/lib/usage";
+import { useMediaQuery } from "@/lib/media";
 import { formatBytes } from "./OverviewTab";
 
 const LEADS: { glyph: GlyphName; label: string; text: string; tone: string }[] = [
@@ -76,6 +77,7 @@ export function NewCase({
   const [progress, setProgress] = useState(0);
   const fileRef = useRef<HTMLInputElement>(null);
   const busy = phase !== "";
+  const narrow = useMediaQuery("(max-width: 479px)"); // shorter placeholders on phones
   const brief = useRef<HTMLTextAreaElement>(null);
   // An example fills the brief and puts the cursor at its end, ready to edit.
   const chooseLead = (text: string) => {
@@ -121,7 +123,7 @@ export function NewCase({
 
   return (
     <div
-      className="mx-auto flex min-h-full max-w-3xl flex-col justify-center px-4 py-10 md:px-6 md:py-14"
+      className="mx-auto flex min-h-full max-w-3xl flex-col px-4 pb-10 pt-4 sm:justify-center sm:py-10 md:px-6 md:py-14"
       onDragOver={(e) => {
         e.preventDefault();
         setDrag(true);
@@ -140,11 +142,15 @@ export function NewCase({
         animate={{ opacity: 1, y: 0 }}
         className="text-center"
       >
-        <HomeLogo showText={false} animate className="mx-auto [&_svg]:h-12 [&_svg]:w-12" />
-        <h1 className="headline mt-6 text-[clamp(2.3rem,5.5vw,3.8rem)]">
+        <HomeLogo
+          showText={false}
+          animate
+          className="mx-auto [&_svg]:h-10 [&_svg]:w-10 sm:[&_svg]:h-12 sm:[&_svg]:w-12"
+        />
+        <h1 className="headline mt-4 text-[clamp(2.05rem,9.4vw,3.8rem)] sm:mt-6">
           What are we <em className="signal-text">investigating?</em>
         </h1>
-        <p className="mx-auto mt-3 max-w-md text-sm text-foreground/55">
+        <p className="mx-auto mt-2.5 max-w-[22rem] text-[13.5px] leading-relaxed text-foreground/55 sm:mt-3 sm:max-w-md sm:text-sm">
           Brief the agents and bag the evidence. {AGENTS.length} specialists take it from there.
         </p>
       </motion.div>
@@ -154,14 +160,18 @@ export function NewCase({
         initial={{ opacity: 0, y: 18 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.08 }}
-        className={`float-panel relative mt-9 rounded-[28px] transition ${drag ? "signal-glow" : ""}`}
+        className={`float-panel relative mt-6 rounded-[24px] transition sm:mt-9 sm:rounded-[28px] ${drag ? "signal-glow" : ""}`}
       >
         <input
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          placeholder="Case title (optional — Verito names it for you)"
+          placeholder={
+            narrow ? "Case title (optional)" : "Case title (optional — Verito names it for you)"
+          }
+          aria-label="Case title (optional — Verito names it for you)"
           maxLength={120}
-          className="w-full rounded-t-[28px] border-b border-white/[0.07] bg-transparent px-5 pb-3 pt-5 font-[family-name:var(--font-heading)] text-lg font-semibold tracking-tight placeholder:font-normal placeholder:text-foreground/30 focus:outline-none md:px-6"
+          enterKeyHint="next"
+          className="w-full rounded-t-[inherit] border-b border-white/[0.07] bg-transparent px-4 pb-3 pt-4 font-[family-name:var(--font-heading)] text-[16px] font-semibold tracking-tight placeholder:font-normal placeholder:text-foreground/30 focus:outline-none sm:px-5 sm:pt-5 md:px-6 md:text-lg"
         />
         {/* the brief — typed or spoken */}
         <div className="relative">
@@ -173,21 +183,23 @@ export function NewCase({
             aria-label="What should the investigation establish?"
             placeholder={
               {
-                idle: "What should the investigation establish? e.g. Were goods paid for but never delivered — and who approved the orders?",
+                idle: narrow
+                  ? "What should the investigation establish? e.g. Were goods paid for but never delivered?"
+                  : "What should the investigation establish? e.g. Were goods paid for but never delivered — and who approved the orders?",
                 recording: "Listening… describe what the investigation should establish.",
                 transcribing: "Turning your words into text…",
               }[voice.state]
             }
-            className="block w-full resize-none bg-transparent py-4 pl-5 pr-16 text-[15.5px] leading-relaxed placeholder:text-foreground/30 focus:outline-none md:pl-6"
+            className="block w-full resize-none bg-transparent py-3.5 pl-4 pr-14 text-[16px] leading-relaxed placeholder:text-foreground/30 focus:outline-none sm:py-4 sm:pl-5 sm:pr-16 md:pl-6 md:text-[15.5px]"
           />
-          <div className="absolute bottom-3 right-3 md:right-4">
+          <div className="absolute bottom-2.5 right-2.5 sm:bottom-3 sm:right-3 md:right-4">
             <VoiceButton voice={voice} disabled={busy} label="Speak the brief instead of typing" />
           </div>
         </div>
-        <VoiceStatus voice={voice} className="px-5 pb-3 md:px-6" />
+        <VoiceStatus voice={voice} className="px-4 pb-3 sm:px-5 md:px-6" />
 
         {files.length > 0 && (
-          <ul className="flex flex-wrap gap-2 px-5 pb-3 md:px-6">
+          <ul className="flex flex-wrap gap-2 px-4 pb-3 sm:px-5 md:px-6">
             <AnimatePresence initial={false}>
               {files.map((f, i) => (
                 <motion.li
@@ -196,7 +208,7 @@ export function NewCase({
                   initial={{ opacity: 0, scale: 0.9 }}
                   animate={{ opacity: 1, scale: 1 }}
                   exit={{ opacity: 0, scale: 0.9 }}
-                  className="flex max-w-full items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] py-1.5 pl-2 pr-1.5 text-[13px]"
+                  className="flex min-w-0 max-w-full items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] py-1.5 pl-2 pr-1.5 text-[13px]"
                 >
                   <KindIcon
                     kind={kindOf(f.name)}
@@ -205,13 +217,13 @@ export function NewCase({
                   <span className="font-mono text-[10px] text-foreground/40">
                     E-{String(i + 1).padStart(3, "0")}
                   </span>
-                  <span className="max-w-[180px] truncate">{f.name}</span>
+                  <span className="min-w-0 max-w-[180px] truncate">{f.name}</span>
                   <span className="font-mono text-[10px] text-foreground/35">
                     {formatBytes(f.size)}
                   </span>
                   <button
                     onClick={() => setFiles((list) => list.filter((_, j) => j !== i))}
-                    className="grid h-5 w-5 place-items-center rounded-md text-foreground/40 hover:bg-white/10 hover:text-foreground"
+                    className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-foreground/40 hover:bg-white/10 hover:text-foreground"
                     aria-label={`Remove ${f.name}`}
                   >
                     <X className="h-3 w-3" />
@@ -223,7 +235,7 @@ export function NewCase({
         )}
 
         {phase === "uploading" && (
-          <div className="px-5 pb-3 md:px-6">
+          <div className="px-4 pb-3 sm:px-5 md:px-6">
             <div className="h-1 overflow-hidden rounded-full bg-white/5">
               <div
                 className="h-full rounded-full bg-gradient-to-r from-[color:var(--signal)] to-[color:var(--brass)] transition-[width]"
@@ -233,7 +245,7 @@ export function NewCase({
           </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-2 border-t border-white/[0.07] p-3 md:px-4">
+        <div className="grid grid-cols-2 items-center gap-2 border-t border-white/[0.07] p-2.5 sm:flex sm:p-3 md:px-4">
           <input
             ref={fileRef}
             type="file"
@@ -246,12 +258,20 @@ export function NewCase({
           />
           <button
             onClick={() => fileRef.current?.click()}
-            className="inline-flex items-center gap-2 rounded-full px-3 py-2 text-sm text-foreground/75 transition hover:bg-white/[0.06] hover:text-foreground"
+            className="inline-flex h-11 min-w-0 items-center justify-center gap-1.5 rounded-full sm:shrink-0 border border-white/10 bg-white/[0.03] px-3 text-[13.5px] text-foreground/80 transition hover:bg-white/[0.06] hover:text-foreground active:scale-[0.98] sm:h-auto sm:justify-start sm:gap-2 sm:border-transparent sm:bg-transparent sm:py-2 sm:text-sm"
           >
-            <Glyph name="attach" className="h-[18px] w-[18px]" />
-            Add evidence
+            <Glyph name="attach" className="h-[18px] w-[18px] shrink-0" />
+            <span className="truncate">
+              Add <span className="max-[359px]:hidden">evidence</span>
+              <span className="min-[360px]:hidden">files</span>
+            </span>
+            {files.length > 0 && (
+              <span className="grid h-5 min-w-5 place-items-center rounded-full bg-[color:var(--signal)]/15 px-1 font-mono text-[10px] text-[color:var(--signal-glow)]">
+                {files.length}
+              </span>
+            )}
           </button>
-          <span className="hidden text-[11.5px] text-foreground/35 lg:inline">
+          <span className="hidden min-w-0 flex-1 text-[11.5px] leading-snug text-foreground/35 lg:inline">
             or drop files anywhere · PDF, Office, CSV, email, images, audio, ZIP
             {storage &&
               ` — up to ${formatBytes(storage.file_limit_bytes)} each, ${formatBytes(storage.case_limit_bytes)} per case`}
@@ -260,15 +280,27 @@ export function NewCase({
             onClick={() => void create()}
             disabled={busy || (!prompt.trim() && files.length === 0)}
             title="Create the case with this brief and evidence — you start the investigation from its page"
-            className="btn-primary ml-auto !px-4 !py-2.5"
+            className="btn-primary h-11 min-w-0 !px-3.5 !py-0 sm:ml-auto sm:shrink-0 sm:h-auto sm:!px-4 sm:!py-2.5"
           >
             {busy ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
-              <Glyph name="dossier" className="h-4 w-4" accent="currentColor" />
+              <Glyph
+                name="dossier"
+                className="h-4 w-4 shrink-0 max-sm:hidden"
+                accent="currentColor"
+              />
             )}
-            {phase ? PHASE_LABEL[phase] : "Open case file"}
-            {!busy && <ArrowRight className="h-4 w-4" />}
+            <span className="truncate">
+              {phase ? (
+                PHASE_LABEL[phase]
+              ) : (
+                <>
+                  Open case<span className="max-sm:hidden"> file</span>
+                </>
+              )}
+            </span>
+            {!busy && <ArrowRight className="h-4 w-4 shrink-0" />}
           </button>
         </div>
 
@@ -288,19 +320,31 @@ export function NewCase({
           )}
         </AnimatePresence>
       </motion.div>
+      <p className="mt-2.5 text-balance px-2 text-center text-[11px] leading-relaxed text-foreground/35 lg:hidden">
+        PDF, Office, CSV, email, images, audio, ZIP
+        {storage && (
+          <span className="whitespace-nowrap">
+            {" "}
+            · up to {formatBytes(storage.file_limit_bytes)} each
+          </span>
+        )}
+      </p>
 
-      {/* 1 · example briefs: one click fills the brief */}
-      <section className="mt-7" aria-labelledby="examples-label">
-        <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-1">
+      {/* 1 · example briefs: one tap fills the brief (a swipeable rail on phones) */}
+      <section className="mt-6 sm:mt-7" aria-labelledby="examples-label">
+        <div className="mb-2.5 flex items-baseline justify-between gap-x-4 px-1">
           <h2
             id="examples-label"
-            className="font-mono text-[10px] uppercase tracking-[0.22em] text-foreground/40"
+            className="whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.22em] text-foreground/40"
           >
             Start from an example
           </h2>
-          <span className="text-[11.5px] text-foreground/35">Click one to fill in the brief</span>
+          <span className="whitespace-nowrap text-[11.5px] text-foreground/35 max-[359px]:hidden">
+            <span className="lg:hidden">Swipe · tap to use</span>
+            <span className="max-lg:hidden">Click one to fill in the brief</span>
+          </span>
         </div>
-        <div className="grid gap-2.5 sm:grid-cols-3">
+        <div className="no-scrollbar -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto px-4 pb-1 md:-mx-6 md:scroll-px-6 md:px-6 lg:mx-0 lg:grid lg:grid-cols-3 lg:overflow-visible lg:px-0 lg:pb-0">
           {LEADS.map((lead, i) => {
             const chosen = prompt.trim() === lead.text;
             return (
@@ -314,7 +358,7 @@ export function NewCase({
                 aria-pressed={chosen}
                 title={lead.text}
                 style={{ ["--lead" as string]: lead.tone }}
-                className={`group relative flex flex-col justify-start rounded-xl border px-3.5 py-3 text-left transition ${
+                className={`group relative flex w-[min(14.5rem,68vw)] shrink-0 snap-start flex-col justify-start rounded-xl border px-3 py-2.5 text-left transition active:scale-[0.98] lg:w-auto lg:px-3.5 lg:py-3 ${
                   chosen
                     ? "border-[color:var(--lead)]/55 bg-[color:var(--lead)]/[0.07]"
                     : "border-white/[0.07] bg-white/[0.02] hover:border-[color:var(--lead)]/35 hover:bg-white/[0.04]"
@@ -326,7 +370,7 @@ export function NewCase({
                   </span>
                   <span className="text-[13px] font-semibold tracking-tight">{lead.label}</span>
                 </span>
-                <span className="mt-1.5 line-clamp-2 text-[12.5px] leading-snug text-foreground/55">
+                <span className="mt-1.5 line-clamp-2 text-[12px] leading-snug text-foreground/55 lg:text-[12.5px]">
                   {lead.text}
                 </span>
                 <span
@@ -383,11 +427,11 @@ export function NewCase({
             </CoachMark>
 
             <div
-              className={`flex flex-wrap items-center gap-x-3.5 gap-y-3 rounded-2xl border border-[color:var(--uv)]/25 bg-gradient-to-r from-[color:var(--uv)]/[0.09] via-[color:var(--uv)]/[0.03] to-transparent p-3 sm:flex-nowrap sm:rounded-full sm:py-2.5 sm:pl-2.5 sm:pr-2.5 ${
+              className={`flex items-center gap-3 rounded-2xl border border-[color:var(--uv)]/25 bg-gradient-to-r from-[color:var(--uv)]/[0.09] via-[color:var(--uv)]/[0.03] to-transparent p-2.5 sm:gap-3.5 sm:rounded-full sm:p-2.5 ${
                 sampleTip ? "animate-pulse-node" : ""
               }`}
             >
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[color:var(--uv)]/15 text-[color:var(--uv)]">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[color:var(--uv)]/15 text-[color:var(--uv)] sm:h-10 sm:w-10">
                 <Glyph name="dossier" className="h-5 w-5" />
               </span>
               <div className="min-w-0 flex-1">
@@ -397,23 +441,27 @@ export function NewCase({
                     Demo
                   </span>
                 </div>
-                <p className="mt-0.5 text-[12.5px] leading-snug text-foreground/55">
-                  Explore a finished hospital investigation with its full report.
+                <p className="mt-0.5 line-clamp-2 text-[12px] leading-snug text-foreground/55 sm:text-[12.5px]">
+                  Explore a finished hospital investigation
+                  <span className="max-sm:hidden"> with its full report</span>.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={openDemo}
                 disabled={sample.opening}
-                className="group inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-full border border-[color:var(--uv)]/45 px-4 py-2 text-[12.5px] font-semibold text-[color:var(--uv)] transition hover:border-[color:var(--uv)] hover:bg-[color:var(--uv)]/10 disabled:opacity-60 sm:w-auto"
+                aria-label="Open the demo case"
+                className="group inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full border border-[color:var(--uv)]/45 px-3.5 text-[12.5px] font-semibold text-[color:var(--uv)] transition hover:border-[color:var(--uv)] hover:bg-[color:var(--uv)]/10 active:scale-95 disabled:opacity-60 sm:h-auto sm:px-4 sm:py-2"
               >
                 {sample.opening ? (
                   <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" /> Opening…
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span className="max-sm:hidden">Opening…</span>
                   </>
                 ) : (
                   <>
-                    Open the demo
+                    <span className="max-sm:hidden">Open the demo</span>
+                    <span className="sm:hidden">Open</span>
                     <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" />
                   </>
                 )}

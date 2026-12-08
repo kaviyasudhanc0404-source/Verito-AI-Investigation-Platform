@@ -71,7 +71,25 @@ function stagesFor(c: CaseRecord): Stage[] {
   ];
 }
 
-/** The case's progress, doubling as its navigation. */
+function StageDot({ stage, n, small = false }: { stage: Stage; n: number; small?: boolean }) {
+  return (
+    <span
+      className={`relative grid shrink-0 place-items-center rounded-full border font-mono ${
+        small ? "h-6 w-6 text-[10px]" : "h-8 w-8 text-[11px]"
+      } ${
+        stage.state === "done"
+          ? "border-[color:var(--clear)]/50 bg-[color:var(--clear)]/10 text-[color:var(--clear)]"
+          : stage.state === "live"
+            ? "animate-pulse-node border-[color:var(--signal)] text-[color:var(--signal)]"
+            : "border-white/15 text-foreground/45"
+      }`}
+    >
+      {stage.state === "done" ? <Check className={small ? "h-3 w-3" : "h-3.5 w-3.5"} /> : n}
+    </span>
+  );
+}
+
+/** The case's progress, doubling as its navigation: a rail on laptops, segmented tabs below. */
 function StageRail({
   stages,
   view,
@@ -82,17 +100,54 @@ function StageRail({
   onTab: (t: Tab) => void;
 }) {
   return (
-    <nav aria-label="Case stages" className="mt-7">
-      <ol className="flex items-stretch">
+    <nav aria-label="Case stages" className="mt-5 lg:mt-7">
+      {/* phones and tablets: three equal tabs, every stage named */}
+      <ol className="grid grid-cols-3 gap-1 rounded-[20px] border border-white/[0.07] bg-white/[0.025] p-1 lg:hidden">
         {stages.map((s, i) => {
           const on = view === s.id;
           return (
-            <li key={s.id} className={`flex min-w-0 items-center lg:flex-1 ${on ? "flex-1" : ""}`}>
+            <li key={s.id} className="min-w-0">
               <button
                 onClick={() => onTab(s.id)}
                 disabled={s.disabled}
                 aria-current={on ? "page" : undefined}
-                className={`relative flex min-w-0 items-center gap-3 rounded-2xl lg:flex-1 ${on ? "flex-1" : ""} px-2.5 py-2.5 text-left transition disabled:cursor-not-allowed disabled:opacity-40 md:px-3.5 ${
+                className="relative flex w-full min-w-0 flex-col items-center gap-1 rounded-2xl px-1 py-2 transition active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 sm:flex-row sm:justify-center sm:gap-2.5 sm:py-2.5"
+              >
+                {on && (
+                  <motion.span
+                    layoutId="stage-tab"
+                    className="float-panel absolute inset-0 rounded-2xl"
+                    transition={{ type: "spring", stiffness: 420, damping: 36 }}
+                  />
+                )}
+                <StageDot stage={s} n={i + 1} small />
+                <span className="relative min-w-0 text-center sm:text-left">
+                  <span
+                    className={`block truncate text-[12.5px] font-medium leading-tight ${on ? "text-foreground" : "text-foreground/60"}`}
+                  >
+                    {s.label}
+                  </span>
+                  <span className="block truncate text-[10.5px] leading-tight text-foreground/40">
+                    {s.detail}
+                  </span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+
+      {/* laptops: the progress rail */}
+      <ol className="hidden items-stretch lg:flex">
+        {stages.map((s, i) => {
+          const on = view === s.id;
+          return (
+            <li key={s.id} className="flex min-w-0 flex-1 items-center">
+              <button
+                onClick={() => onTab(s.id)}
+                disabled={s.disabled}
+                aria-current={on ? "page" : undefined}
+                className={`relative flex min-w-0 flex-1 items-center gap-3 rounded-2xl px-3.5 py-2.5 text-left transition disabled:cursor-not-allowed disabled:opacity-40 ${
                   on ? "" : "hover:bg-white/[0.03]"
                 }`}
               >
@@ -103,32 +158,20 @@ function StageRail({
                     transition={{ type: "spring", stiffness: 420, damping: 36 }}
                   />
                 )}
-                <span
-                  className={`relative grid h-8 w-8 shrink-0 place-items-center rounded-full border font-mono text-[11px] ${
-                    s.state === "done"
-                      ? "border-[color:var(--clear)]/50 bg-[color:var(--clear)]/10 text-[color:var(--clear)]"
-                      : s.state === "live"
-                        ? "border-[color:var(--signal)] text-[color:var(--signal)] animate-pulse-node"
-                        : "border-white/15 text-foreground/45"
-                  }`}
-                >
-                  {s.state === "done" ? <Check className="h-3.5 w-3.5" /> : i + 1}
-                </span>
+                <StageDot stage={s} n={i + 1} />
                 <span className="relative min-w-0">
                   <span
-                    className={`truncate text-sm font-medium ${on ? "block text-foreground" : "hidden text-foreground/70 lg:block"}`}
+                    className={`block truncate text-sm font-medium ${on ? "text-foreground" : "text-foreground/70"}`}
                   >
                     {s.label}
                   </span>
-                  <span
-                    className={`hidden truncate text-[11.5px] text-foreground/45 ${on ? "sm:block" : "lg:block"}`}
-                  >
+                  <span className="block truncate text-[11.5px] text-foreground/45">
                     {s.detail}
                   </span>
                 </span>
               </button>
               {i < stages.length - 1 && (
-                <span className="relative mx-1 h-px w-4 shrink-0 bg-white/10 sm:w-10 md:mx-2 md:w-16">
+                <span className="relative mx-2 h-px w-16 shrink-0 bg-white/10">
                   <span
                     className={`absolute inset-y-0 left-0 bg-gradient-to-r from-[color:var(--signal)] to-[color:var(--brass)] transition-all duration-700 ${
                       s.state === "done" ? "w-full" : "w-0"
@@ -174,11 +217,11 @@ export function CaseWorkspace({
       evidence={caseRec.evidence}
       extraNames={reportNames}
     >
-      <div className="mx-auto max-w-6xl px-4 pb-36 pt-4 md:px-6 md:pt-6">
+      <div className="mx-auto max-w-6xl px-4 pb-32 pt-3 md:px-6 md:pb-36 md:pt-6">
         {/* Case header */}
-        <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
+        <div className="flex flex-wrap items-end gap-x-4 gap-y-3 max-sm:relative">
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2 font-mono text-[10.5px] tracking-[0.24em] text-foreground/45">
+            <div className="flex flex-wrap items-center gap-2 font-mono text-[10.5px] tracking-[0.24em] text-foreground/45 max-sm:min-h-[26px] max-sm:pr-32">
               <span>CASE Nº {caseRec.id.replace("inv_", "").toUpperCase()}</span>
               {caseRec.sample && (
                 <span
@@ -189,12 +232,12 @@ export function CaseWorkspace({
                 </span>
               )}
             </div>
-            <h1 className="headline mt-2 line-clamp-2 break-words text-[clamp(1.9rem,4.2vw,3rem)] leading-[1.05]">
+            <h1 className="headline mt-2 line-clamp-2 text-[clamp(1.65rem,7.2vw,3rem)] leading-[1.08] [overflow-wrap:anywhere] sm:text-[clamp(1.9rem,4.2vw,3rem)] sm:leading-[1.05]">
               {caseRec.title || "Untitled case"}
             </h1>
           </div>
           <span
-            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[10px] tracking-[0.18em] ${STATUS_TONE[caseRec.status] ?? STATUS_TONE.draft}`}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[10px] tracking-[0.18em] max-sm:absolute max-sm:right-0 max-sm:top-0 max-sm:px-2.5 max-sm:text-[9.5px] ${STATUS_TONE[caseRec.status] ?? STATUS_TONE.draft}`}
           >
             {live && (
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[color:var(--signal)]" />
@@ -210,7 +253,7 @@ export function CaseWorkspace({
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.35 }}
-          className="mt-7"
+          className="mt-5 lg:mt-7"
         >
           {view === "overview" && (
             <OverviewTab

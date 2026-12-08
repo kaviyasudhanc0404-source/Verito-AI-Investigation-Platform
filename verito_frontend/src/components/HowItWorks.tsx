@@ -67,7 +67,9 @@ export function HowItWorks() {
                 className="glass spotlight rounded-3xl p-6 md:p-8"
               >
                 <div className="flex items-baseline gap-4">
-                  <span className="signal-text font-serif text-6xl italic leading-none md:text-7xl">
+                  {/* padding lets the clipped gradient reach the italic glyphs' overhang; the
+                      negative margin keeps the layout where it was */}
+                  <span className="signal-text -my-[0.15em] -mr-[0.12em] py-[0.15em] pr-[0.12em] font-serif text-6xl italic leading-none md:text-7xl">
                     {String(i + 1).padStart(2, "0")}
                   </span>
                   <h3 className="text-xl font-medium tracking-tight md:text-2xl">{s.title}</h3>

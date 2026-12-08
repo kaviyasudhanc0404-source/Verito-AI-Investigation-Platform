@@ -32,6 +32,7 @@ export function CaseAssistant({
 }) {
   const [open, setOpen] = useState(startOpen);
   const phone = useMediaQuery(COMPACT);
+  const sheet = useMediaQuery("(max-width: 767px)");
   // Once per case, after the report is ready: point people to Ask Verito (many never notice the tab).
   const [hint, dismissHint] = useFirstTime(`verito.askHint.${caseRec.id}`, !startOpen);
   // However the assistant is opened (tab, "/", the report), the hint has done its job.
@@ -63,7 +64,7 @@ export function CaseAssistant({
             exit={{ x: 60 }}
             transition={{ type: "spring", stiffness: 300, damping: 30 }}
             onClick={() => setOpen(true)}
-            className="float-panel group fixed bottom-5 right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full transition lg:bottom-auto lg:right-0 lg:top-1/2 lg:h-auto lg:w-auto lg:-translate-y-1/2 lg:flex-col lg:gap-3 lg:rounded-l-2xl lg:rounded-r-none lg:border-r-0 lg:px-2.5 lg:py-4 lg:hover:pr-4"
+            className="float-panel group fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-40 flex h-12 items-center gap-2 rounded-full pl-1.5 pr-4 shadow-[0_14px_34px_-14px_var(--signal)] transition active:scale-95 lg:bottom-auto lg:right-0 lg:top-1/2 lg:h-auto lg:w-auto lg:-translate-y-1/2 lg:flex-col lg:gap-3 lg:rounded-l-2xl lg:rounded-r-none lg:border-r-0 lg:px-2.5 lg:py-4 lg:shadow-none lg:active:scale-100 lg:hover:pr-4"
             aria-label="Ask Verito about this case"
             title="Ask Verito (/)"
           >
@@ -73,7 +74,8 @@ export function CaseAssistant({
                 aria-hidden
               />
             )}
-            <VeritoMark className="h-8 w-8" animate />
+            <VeritoMark className="h-9 w-9 lg:h-8 lg:w-8" animate />
+            <span className="text-[13px] font-semibold tracking-tight lg:hidden">Ask Verito</span>
             <span className="hidden rotate-180 font-mono text-[10.5px] uppercase tracking-[0.3em] text-foreground/75 [writing-mode:vertical-rl] lg:block">
               Ask Verito
             </span>
@@ -90,7 +92,7 @@ export function CaseAssistant({
         side={phone ? "bottom-end" : "right"}
         className={
           phone
-            ? "bottom-[88px] right-4 w-[min(320px,calc(100vw-32px))]"
+            ? "bottom-[80px] right-4 w-[min(320px,calc(100vw-32px))]"
             : "right-[72px] top-1/2 w-[min(320px,calc(100vw-96px))] -translate-y-1/2"
         }
         icon={<VeritoMark className="h-9 w-9 shrink-0" />}
@@ -125,11 +127,12 @@ export function CaseAssistant({
             />
             <motion.aside
               key="drawer"
-              initial={{ x: "105%" }}
-              animate={{ x: 0 }}
-              exit={{ x: "105%" }}
+              initial={sheet ? { y: "105%" } : { x: "105%" }}
+              animate={sheet ? { y: 0 } : { x: 0 }}
+              exit={sheet ? { y: "105%" } : { x: "105%" }}
               transition={{ type: "spring", stiffness: 300, damping: 34 }}
-              className="float-panel fixed inset-y-2 right-2 z-50 flex w-[min(520px,calc(100vw-1rem))] flex-col overflow-hidden rounded-[26px]"
+              role="dialog"
+              className="float-panel fixed inset-x-2 bottom-[max(0.5rem,env(safe-area-inset-bottom))] top-[max(0.5rem,env(safe-area-inset-top))] z-50 flex flex-col overflow-hidden rounded-[26px] md:inset-x-auto md:inset-y-2 md:right-2 md:w-[min(520px,calc(100vw-1rem))]"
               aria-label="Ask Verito"
             >
               <InterrogationLog caseRec={caseRec} onChat={onChat} onClose={() => setOpen(false)} />
@@ -152,6 +155,7 @@ function InterrogationLog({
 }) {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  const sheet = useMediaQuery("(max-width: 767px)"); // a shorter placeholder on phones
   const usage = useUsage();
   const questionsNote = allowanceText(usage?.questions, "questions");
   const noQuestions = exhausted(usage?.questions);
@@ -222,35 +226,41 @@ function InterrogationLog({
   let n = 0;
   return (
     <>
-      <header className="flex items-center gap-3 border-b border-white/[0.07] px-5 py-4">
-        <VeritoMark className="h-10 w-10" />
+      <header className="relative flex items-center gap-2.5 border-b border-white/[0.07] py-3 pl-4 pr-2.5 sm:gap-3 sm:px-5 sm:py-4">
+        {/* phones: a grab handle, as on any bottom sheet */}
+        <span
+          className="absolute left-1/2 top-1.5 h-1 w-9 -translate-x-1/2 rounded-full bg-white/15 md:hidden"
+          aria-hidden
+        />
+        <VeritoMark className="h-9 w-9 shrink-0 sm:h-10 sm:w-10" />
         <div className="min-w-0 flex-1">
           <div className="font-[family-name:var(--font-heading)] text-base font-semibold tracking-tight">
             Ask Verito
           </div>
           <div className="truncate font-mono text-[10px] uppercase tracking-[0.2em] text-foreground/40">
-            Interrogation log · Case Nº {caseRec.id.replace("inv_", "").toUpperCase()}
+            <span className="max-sm:hidden">Interrogation log · </span>Case Nº{" "}
+            {caseRec.id.replace("inv_", "").toUpperCase()}
           </div>
         </div>
         {caseRec.chat.length > 0 && (
           <button
             onClick={() => void clear()}
             disabled={busy}
-            className="rounded-full px-3 py-1.5 text-xs text-foreground/45 hover:bg-white/5 hover:text-foreground disabled:opacity-40"
+            className="shrink-0 rounded-full px-3 py-2 text-xs text-foreground/45 hover:bg-white/5 hover:text-foreground disabled:opacity-40"
           >
-            Clear log
+            Clear<span className="max-sm:hidden"> log</span>
           </button>
         )}
         <button
           onClick={onClose}
           aria-label="Close (Esc)"
           title="Close (Esc)"
-          className="grid h-9 w-9 place-items-center rounded-full text-foreground/55 hover:bg-white/[0.06] hover:text-foreground"
+          className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-foreground/55 hover:bg-white/[0.06] hover:text-foreground"
         >
-          <X className="h-4 w-4" />
+          <X className="h-[18px] w-[18px]" />
         </button>
       </header>
-      <div className="flex items-center gap-2 border-b border-white/[0.07] bg-white/[0.02] px-5 py-2 text-[11.5px] text-foreground/55">
+      <div className="flex items-center gap-2 border-b border-white/[0.07] bg-white/[0.02] px-4 py-2 text-[11.5px] text-foreground/55 sm:px-5">
         <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[color:var(--uv)]" aria-hidden />
         <span className="min-w-0 truncate">
           Sealed to{" "}
@@ -259,11 +269,11 @@ function InterrogationLog({
         </span>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-5 py-5 sidebar-scrollbar">
+      <div className="flex-1 overflow-y-auto px-4 py-4 sidebar-scrollbar sm:px-5 sm:py-5">
         {caseRec.chat.length === 0 ? (
           <div>
             <div className="eyebrow">Interrogation</div>
-            <h3 className="headline mt-4 text-[32px]">
+            <h3 className="headline mt-4 text-[clamp(1.75rem,8vw,2rem)]">
               Question the <em className="signal-text">case file.</em>
             </h3>
             <p className="mt-3 text-[13.5px] leading-relaxed text-foreground/55">
@@ -310,7 +320,7 @@ function InterrogationLog({
                     </p>
                   </li>
                 ) : (
-                  <li className="ml-1 border-l-2 border-[color:var(--signal)]/40 pl-4">
+                  <li className="border-l-2 border-[color:var(--signal)]/40 pl-3 sm:ml-1 sm:pl-4">
                     <div className="mb-2 flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.22em] text-foreground/40">
                       <VeritoMark className="h-4 w-4" />
                       Verito's brief
@@ -336,13 +346,13 @@ function InterrogationLog({
         <div ref={bottom} />
       </div>
 
-      <div className="border-t border-white/[0.07] p-4">
+      <div className="border-t border-white/[0.07] p-3 sm:p-4">
         <div className="mb-2 font-mono text-[10px] uppercase tracking-[0.22em] text-foreground/35">
           {qNo(asked + 1)} · your question
         </div>
         <Composer
           onSubmit={(text) => void ask(text)}
-          placeholder="Ask anything about this case…"
+          placeholder={sheet ? "Ask about this case…" : "Ask anything about this case…"}
           compact
           autoFocus
           allowFiles={false}

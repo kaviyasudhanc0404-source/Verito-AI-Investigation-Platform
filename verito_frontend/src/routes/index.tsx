@@ -81,7 +81,7 @@ function ClosingCase() {
 
 function Footer() {
   return (
-    <footer className="border-t border-white/[0.06] px-4 py-10 md:px-6">
+    <footer className="border-t border-white/[0.06] px-4 pb-24 pt-10 md:px-6 md:pb-10">
       <div className="mx-auto flex max-w-6xl flex-col gap-6 md:flex-row md:items-center md:justify-between">
         <div>
           <HomeLogo />

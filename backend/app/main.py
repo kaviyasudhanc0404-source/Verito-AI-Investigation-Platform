@@ -12,7 +12,7 @@ from typing import AsyncIterator
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import auth, investigations, evidence, agents, reports, chat, shares, usage
+from app.api import assistant, auth, investigations, evidence, agents, reports, chat, shares, usage
 from app.core.config import get_settings
 from app.core.monitoring import init_monitoring
 from app.database.mongodb import connect, disconnect, ensure_indexes
@@ -71,6 +71,7 @@ app.include_router(reports.router, prefix=API_PREFIX)
 app.include_router(chat.router, prefix=API_PREFIX)
 app.include_router(shares.router, prefix=API_PREFIX)
 app.include_router(usage.router, prefix=API_PREFIX)
+app.include_router(assistant.router, prefix=API_PREFIX)
 
 
 # ── Health check ──────────────────────────────────────────────────────────────

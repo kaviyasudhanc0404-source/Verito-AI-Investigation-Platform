@@ -1,7 +1,7 @@
 import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowRight } from "lucide-react";
+import { ArrowLeft, ArrowRight, Fingerprint, Loader2, Quote, Users } from "lucide-react";
 import { Glyph } from "@/components/brand/Glyph";
 import { HeroBoard } from "@/components/HeroBoard";
 import { VeritoWordmark } from "@/components/VeritoWordmark";
@@ -9,7 +9,7 @@ import { authApi, healthApi, type TokenResponse } from "@/lib/api";
 import { isAuthenticated, setToken, setUser } from "@/lib/auth-store";
 import { signInWithGoogle } from "@/lib/firebase";
 import { AGENTS } from "@/lib/investigation";
-import { Field } from "@/components/Field";
+import { Field, PasswordField } from "@/components/Field";
 
 export const Route = createFileRoute("/auth")({
   beforeLoad: () => {
@@ -128,25 +128,48 @@ function AuthPage() {
       </aside>
 
       {/* Right: access card */}
-      <main className="relative flex items-center justify-center px-4 py-24 lg:py-12">
-        <Link to="/" className="absolute left-5 top-5 lg:hidden" aria-label="Verito home">
-          <VeritoWordmark />
-        </Link>
-
+      <main className="relative flex flex-col items-center px-4 pb-10 pt-4 sm:pt-6 lg:justify-center lg:py-12">
+        {/* below lg (where the board panel is hidden): home link, then a peek at the case board */}
+        <div className="flex w-full max-w-[440px] items-center justify-between lg:hidden">
+          <Link to="/" aria-label="Verito home">
+            <VeritoWordmark />
+          </Link>
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-[12px] text-foreground/65 transition hover:text-foreground"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" /> Home
+          </Link>
+        </div>
         <motion.div
-          initial={{ opacity: 0, y: 14 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, ease: [0.2, 0.7, 0.2, 1] }}
-          className="w-full max-w-[420px]"
+          initial={{ opacity: 0, scale: 0.97 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 0.8, ease: [0.2, 0.7, 0.2, 1] }}
+          className="pointer-events-none relative mt-5 h-48 w-full max-w-[440px] overflow-hidden rounded-[26px] [mask-image:linear-gradient(180deg,#000_40%,transparent_96%)] sm:h-56 lg:hidden"
+          aria-hidden
         >
-          <div className="flex items-center gap-4">
-            <div className="relative grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] text-[color:var(--signal)]">
+          <HeroBoard compact />
+        </motion.div>
+
+        {/* the access card: an ID card resting on the board on phones, open on desktop */}
+        <motion.div
+          initial={{ opacity: 0, y: 24 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.6, delay: 0.1, ease: [0.2, 0.7, 0.2, 1] }}
+          className="relative z-10 -mt-14 w-full max-w-[440px] max-lg:float-panel max-lg:rounded-[28px] max-lg:px-5 max-lg:pb-6 max-lg:pt-8 sm:max-lg:px-8 lg:mt-0 lg:max-w-[420px]"
+        >
+          <span
+            className="absolute left-1/2 top-3 h-1.5 w-14 -translate-x-1/2 rounded-full bg-black/60 shadow-[inset_0_1px_2px_oklch(0_0_0/0.8),0_1px_0_oklch(1_0_0/0.08)] lg:hidden"
+            aria-hidden
+          />
+          <div className="flex items-center gap-3 sm:gap-4">
+            <div className="relative grid h-12 w-12 shrink-0 sm:h-14 sm:w-14 place-items-center overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] text-[color:var(--signal)]">
               <Glyph name="fingerprint" className="h-8 w-8" />
               <span className="absolute inset-x-0 top-0 h-px animate-scan-y bg-[color:var(--signal)] shadow-[0_0_8px_var(--signal)]" />
             </div>
             <div>
               <div className="eyebrow">{mode === "login" ? "Access card" : "New investigator"}</div>
-              <h1 className="headline mt-1 text-4xl">
+              <h1 className="headline mt-1 text-[clamp(1.6rem,7.4vw,2.25rem)]">
                 {mode === "login" ? "Resume the case." : "Open your file."}
               </h1>
             </div>
@@ -214,17 +237,22 @@ function AuthPage() {
             <Field
               label="Email"
               type="email"
+              inputMode="email"
               autoComplete="email"
+              autoCapitalize="none"
+              spellCheck={false}
+              enterKeyHint="next"
               placeholder="you@agency.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
             />
-            <Field
+            <PasswordField
               label="Password"
-              type="password"
               autoComplete={mode === "login" ? "current-password" : "new-password"}
+              enterKeyHint={mode === "login" ? "go" : "next"}
               placeholder="••••••••"
+              hint={mode === "signup" ? "At least 8 characters." : undefined}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
@@ -233,10 +261,10 @@ function AuthPage() {
             <AnimatePresence initial={false}>
               {mode === "signup" && (
                 <motion.div key="confirm" {...reveal}>
-                  <Field
+                  <PasswordField
                     label="Confirm password"
-                    type="password"
                     autoComplete="new-password"
+                    enterKeyHint="go"
                     placeholder="••••••••"
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
@@ -252,7 +280,11 @@ function AuthPage() {
               className="btn-primary group !mt-6 w-full !py-3.5"
             >
               {loading ? "Verifying…" : mode === "login" ? "Enter the workspace" : "Create account"}
-              <ArrowRight className="h-4 w-4 transition group-hover:translate-x-0.5" />
+              {loading ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <ArrowRight className="h-4 w-4 transition group-hover:translate-x-0.5" />
+              )}
             </button>
 
             <div className="flex items-center gap-3 py-2 font-mono text-[10px] tracking-[0.3em] text-foreground/35">
@@ -306,6 +338,21 @@ function AuthPage() {
             </Link>
           </p>
         </motion.div>
+
+        <ul className="mt-6 flex flex-wrap justify-center gap-2 lg:hidden">
+          {[
+            { icon: Users, text: `${AGENTS.length} AI agents` },
+            { icon: Quote, text: "Cited findings" },
+            { icon: Fingerprint, text: "SHA-256 custody" },
+          ].map(({ icon: Icon, text }) => (
+            <li
+              key={text}
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.025] px-3 py-1.5 font-mono text-[10.5px] uppercase tracking-[0.12em] text-foreground/55"
+            >
+              <Icon className="h-3.5 w-3.5 text-[color:var(--signal)]" /> {text}
+            </li>
+          ))}
+        </ul>
       </main>
     </div>
   );

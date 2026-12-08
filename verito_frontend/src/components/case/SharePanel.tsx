@@ -26,7 +26,14 @@ async function copy(token: string) {
   }
 }
 
-export function SharePanel({ investigationId }: { investigationId: string }) {
+export function SharePanel({
+  investigationId,
+  buttonClassName,
+}: {
+  investigationId: string;
+  /** Matches the report toolbar's buttons. */
+  buttonClassName: string;
+}) {
   const [open, setOpen] = useState(false);
   const [days, setDays] = useState(7);
   const [links, setLinks] = useState<ShareLink[] | null>(null);
@@ -79,11 +86,7 @@ export function SharePanel({ investigationId }: { investigationId: string }) {
 
   return (
     <div ref={box} className="relative">
-      <button
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-medium transition hover:bg-white/10"
-      >
+      <button onClick={() => setOpen((v) => !v)} aria-expanded={open} className={buttonClassName}>
         <Share2 className="h-3.5 w-3.5" /> Share
       </button>
       <AnimatePresence>
@@ -92,7 +95,7 @@ export function SharePanel({ investigationId }: { investigationId: string }) {
             initial={{ opacity: 0, y: -4 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
-            className="glass absolute right-0 z-30 mt-2 w-[min(340px,calc(100vw-2rem))] rounded-xl p-4 shadow-2xl"
+            className="glass absolute right-0 z-30 mt-2 w-[min(340px,calc(100vw-2rem))] rounded-2xl p-4 shadow-2xl"
           >
             <div className="text-sm font-semibold">Share a read-only link</div>
             <p className="mt-1 text-xs leading-relaxed text-foreground/55">

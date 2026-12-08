@@ -15,7 +15,9 @@ Public API:
   estimate_tokens(text)                -> int
 
 Reliability is handled here once, so agents never repeat it:
-  • One client, created lazily, with explicit connect/read timeouts.
+  • One client per API key, created lazily, with explicit connect/read timeouts.
+  • When the main key's daily quota is used up, analysis moves to the chatbot key
+    (GROQ_CHATBOT_API_KEY) until it resets; the home-page assistant always uses that key.
   • Reasoning models (e.g. openai/gpt-oss-*) spend hidden reasoning tokens from
     the same budget as the answer, so they get reasoning_effort plus headroom.
   • An empty or cut-off reply is retried once with a doubled budget.
@@ -57,7 +59,8 @@ from app.core.exceptions import ServiceException
 logger = logging.getLogger(__name__)
 settings = get_settings()
 
-_client: AsyncGroq | None = None
+_clients: dict[str, AsyncGroq] = {}   # one per API key, created lazily
+_main_key_rests_until = 0.0              # monotonic time; see _spare_key_takes_over()
 
 _REASONING_HEADROOM = 2048      # extra completion tokens for hidden reasoning
 _MAX_COMPLETION_TOKENS = 12000  # hard ceiling for any single request
@@ -168,17 +171,54 @@ def _record(prompt_tokens: int = 0, completion_tokens: int = 0, error: str = "")
 
 # ── Client ────────────────────────────────────────────────────────────────────
 
-def _get_client() -> AsyncGroq:
-    global _client
-    if _client is None:
-        if not settings.groq_api_key:
-            raise LLMConfigError("GROQ_API_KEY is not configured.")
-        _client = AsyncGroq(
-            api_key=settings.groq_api_key,
+def _client_for(api_key: str) -> AsyncGroq:
+    if api_key not in _clients:
+        _clients[api_key] = AsyncGroq(
+            api_key=api_key,
             timeout=httpx.Timeout(settings.groq_timeout_seconds, connect=settings.groq_connect_timeout_seconds),
             max_retries=0,       # retries are handled below, with logging and classification
         )
-    return _client
+    return _clients[api_key]
+
+
+def _get_client() -> AsyncGroq:
+    """The client for analysis (and case chat, voice): the main key, or the spare one while it rests."""
+    if not settings.groq_api_key:
+        raise LLMConfigError("GROQ_API_KEY is not configured.")
+    return _client_for(_analysis_key())
+
+
+def assistant_key() -> str:
+    """The home-page assistant's key: its own when configured, otherwise the main one."""
+    return settings.groq_chatbot_api_key or settings.groq_api_key
+
+
+def _spare_key() -> str:
+    spare = settings.groq_chatbot_api_key
+    return spare if spare and spare != settings.groq_api_key else ""
+
+
+def _analysis_key() -> str:
+    spare = _spare_key()
+    return spare if spare and time.monotonic() < _main_key_rests_until else settings.groq_api_key
+
+
+def _spare_key_takes_over(exc: Exception) -> bool:
+    """When the main key has used up a daily quota (tokens or requests per day), analysis moves to
+    the chatbot key until that quota resets. Per-minute limits are only waited out. True if it moved."""
+    global _main_key_rests_until
+    message = str(exc)
+    if not isinstance(exc, groq.RateLimitError) or "per day" not in message.lower():
+        return False
+    if not _spare_key() or _analysis_key() != settings.groq_api_key:
+        return False
+    reset = re.search(r"try again in\s+([\d.hms]+)", message)
+    wait = (_duration(reset.group(1)) if reset else None) or _retry_after(exc) or 900
+    _main_key_rests_until = time.monotonic() + max(wait, 60)
+    _budget.remaining = _budget.limit = None       # the pacing window belonged to the main key
+    logger.warning("llm: the main Groq key reached its daily limit; the chatbot key takes over for %d min",
+                   round(wait / 60))
+    return True
 
 
 def estimate_tokens(text: str) -> int:
@@ -307,6 +347,8 @@ async def _create(kwargs: dict[str, Any], purpose: str) -> tuple[str, str]:
             reason = failure_reason(error)
             _log_call(purpose, kwargs, started, outcome=f"error: {reason}", attempt=attempt)
             _record(error=reason)
+            if attempt < attempts and _spare_key_takes_over(exc):
+                continue                              # straight on with the spare key, no wait
             if isinstance(exc, _TRANSIENT_ERRORS) and attempt < attempts:
                 retry_after = _retry_after(exc)
                 if retry_after:
@@ -424,18 +466,26 @@ async def chat_completion_stream(
     temperature: float = 0.2,
     max_tokens: int = 1024,
     purpose: str = "chat.stream",
+    api_key: str = "",
 ):
-    """Yield the reply in pieces as the model writes it (for chat answers shown live)."""
+    """Yield the reply in pieces as the model writes it (for chat answers shown live).
+
+    api_key: answer with this key alone (the home-page assistant), outside the analysis key's pacing."""
     kwargs = _request_kwargs(messages, temperature, max_tokens, False)
     kwargs["stream"] = True
-    await _budget.acquire(_request_tokens(kwargs))
-    started = time.perf_counter()
-    try:
-        stream = await _get_client().chat.completions.create(**kwargs)
-    except Exception as exc:
-        error = _classify(exc)
-        _log_call(purpose, kwargs, started, outcome=f"error: {failure_reason(error)}", attempt=1)
-        raise error from exc
+    for attempt in (1, 2):
+        if not api_key:
+            await _budget.acquire(_request_tokens(kwargs))
+        started = time.perf_counter()
+        try:
+            stream = await (_client_for(api_key) if api_key else _get_client()).chat.completions.create(**kwargs)
+            break
+        except Exception as exc:
+            error = _classify(exc)
+            _log_call(purpose, kwargs, started, outcome=f"error: {failure_reason(error)}", attempt=attempt)
+            if not api_key and attempt == 1 and _spare_key_takes_over(exc):
+                continue
+            raise error from exc
     produced = 0
     async for chunk in stream:
         if not chunk.choices:
@@ -500,15 +550,16 @@ def _parse_validated(text: str, schema: type[BaseModel] | None) -> dict[str, Any
         raise LLMResponseError(f"LLM reply did not match the expected schema: {exc.error_count()} error(s).") from exc
 
 
-async def transcribe_audio(audio: bytes | str, filename: str = "audio.wav") -> str:
-    """Transcribe audio (bytes, or a file path) with Groq Whisper."""
+async def transcribe_audio(audio: bytes | str, filename: str = "audio.wav", api_key: str = "") -> str:
+    """Transcribe audio (bytes, or a file path) with Groq Whisper (api_key: as in chat_completion_stream)."""
     started = time.perf_counter()
     kwargs = {"model": settings.groq_whisper_model}
     if isinstance(audio, str):
         with open(audio, "rb") as handle:
             audio, filename = handle.read(), audio
     try:
-        transcription = await _get_client().audio.transcriptions.create(
+        client = _client_for(api_key) if api_key else _get_client()
+        transcription = await client.audio.transcriptions.create(
             file=(filename, audio), model=settings.groq_whisper_model, response_format="text",
         )
     except Exception as exc:

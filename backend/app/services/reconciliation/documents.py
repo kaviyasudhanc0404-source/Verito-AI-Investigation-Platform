@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from app.services.case_model import Case
-from app.services.reconciliation.base import Observation, day, join_words
+from app.services.reconciliation.base import Observation, day
 from app.services.reconciliation.relationships import _find_address
 from app.services.values import find_dates
 

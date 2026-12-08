@@ -57,20 +57,6 @@ def extract_text_from_image_bytes(image_bytes: bytes, filename: str = "image.png
     return result["text"]
 
 
-def extract_text_from_path(image_path: str) -> str:
-    """
-    Run EasyOCR on an image file at the given path.
-
-    Args:
-        image_path: Absolute or relative path to the image file.
-
-    Returns:
-        Text in reading order, one visual line per line.
-    """
-    with open(image_path, "rb") as handle:
-        return extract_text_from_image_bytes(handle.read())
-
-
 _MAX_SIDE = 2400          # larger scans are downscaled: OCR time grows with pixel count, accuracy barely changes
 _MIN_CONFIDENCE = 0.1     # drop recognitions that are almost certainly noise
 

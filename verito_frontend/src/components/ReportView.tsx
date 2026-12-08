@@ -12,7 +12,7 @@
  * review controls, sharing and the case activity.
  */
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { motion } from "framer-motion";
 import {
   AlertTriangle,
@@ -97,11 +97,15 @@ const VERDICT: Record<string, { label: string; tone: string; icon: typeof Check 
   },
 };
 
-const REVIEW: Record<ReviewDecision, { label: string; tone: string }> = {
-  confirmed: { label: "Confirmed", tone: "text-[color:var(--clear)]" },
-  needs_follow_up: { label: "Follow up", tone: "text-orange-300" },
-  dismissed: { label: "Dismissed", tone: "text-foreground/50" },
+const REVIEW: Record<ReviewDecision, { label: string; verb: string; tone: string }> = {
+  confirmed: { label: "Confirmed", verb: "Confirm", tone: "text-[color:var(--clear)]" },
+  needs_follow_up: { label: "Follow up", verb: "Follow up", tone: "text-orange-300" },
+  dismissed: { label: "Dismissed", verb: "Dismiss", tone: "text-foreground/50" },
 };
+
+/** Export and share buttons: an even row of four on phones, pills on wider screens. */
+const TOOL_BUTTON =
+  "inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-2 text-xs font-medium transition hover:bg-white/10 active:scale-95 disabled:opacity-50 sm:h-auto sm:w-auto sm:rounded-full sm:px-3 sm:py-1.5";
 
 const slug = (t: string) => `r-${t.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
 
@@ -120,9 +124,9 @@ function Section({
     <section
       id={slug(title)}
       data-report-section={title}
-      className="glass scroll-mt-24 space-y-4 rounded-3xl p-5 md:p-7"
+      className="glass scroll-mt-20 space-y-4 rounded-3xl p-4 sm:p-5 md:p-7"
     >
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/10 bg-white/[0.03] text-[color:var(--signal)]">
           <Glyph name={glyph} className="h-[18px] w-[18px]" />
         </span>
@@ -136,10 +140,14 @@ function Section({
   );
 }
 
-/** Sticky contents for wide screens; follows the section in view. */
+/**
+ * Sticky contents that follow the section in view: a side index on wide screens, a row of
+ * chips under the cover on phones and tablets (the active chip scrolls into view).
+ */
 function ReportIndex({ watch }: { watch: unknown }) {
   const [items, setItems] = useState<{ id: string; title: string }[]>([]);
   const [active, setActive] = useState("");
+  const chips = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const els = Array.from(document.querySelectorAll<HTMLElement>("[data-report-section]"));
     setItems(els.map((el) => ({ id: el.id, title: el.dataset.reportSection ?? "" })));
@@ -150,35 +158,80 @@ function ReportIndex({ watch }: { watch: unknown }) {
     els.forEach((el) => io.observe(el));
     return () => io.disconnect();
   }, [watch]);
+  useEffect(() => {
+    const row = chips.current;
+    const chip = row?.querySelector<HTMLElement>(`[data-chip="${active}"]`);
+    if (row && chip)
+      row.scrollTo({
+        left: chip.offsetLeft - (row.clientWidth - chip.offsetWidth) / 2,
+        behavior: "smooth",
+      });
+  }, [active]);
+  const go = (id: string) =>
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  if (items.length < 2) return null;
+
   return (
-    <nav aria-label="Report contents" className="hidden xl:block">
-      <div className="sticky top-4 space-y-0.5 border-l border-white/10">
-        <div className="mb-3 pl-4 font-mono text-[10px] uppercase tracking-[0.24em] text-foreground/40">
-          Contents
+    <>
+      <nav
+        aria-label="Report contents"
+        className="sticky top-0 z-20 -mx-4 bg-gradient-to-b from-background via-background/95 to-background/0 px-4 pb-3 pt-2 md:-mx-6 md:px-6 xl:hidden"
+      >
+        <div
+          ref={chips}
+          className="no-scrollbar flex gap-1.5 overflow-x-auto rounded-full border border-white/[0.07] bg-[color:var(--popover)]/80 p-1 shadow-[0_10px_30px_-18px_black] backdrop-blur-md"
+        >
+          {items.map((item) => (
+            <button
+              key={item.id}
+              data-chip={item.id}
+              onClick={() => go(item.id)}
+              aria-current={active === item.id ? "true" : undefined}
+              className={`relative shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] transition ${
+                active === item.id
+                  ? "text-[color:var(--on-signal)]"
+                  : "text-foreground/55 hover:text-foreground"
+              }`}
+            >
+              {active === item.id && (
+                <motion.span
+                  layoutId="report-chip"
+                  className="absolute inset-0 rounded-full bg-[color:var(--signal)]"
+                  transition={{ type: "spring", stiffness: 420, damping: 36 }}
+                />
+              )}
+              <span className="relative">{item.title}</span>
+            </button>
+          ))}
         </div>
-        {items.map((item) => (
-          <button
-            key={item.id}
-            onClick={() =>
-              document
-                .getElementById(item.id)
-                ?.scrollIntoView({ behavior: "smooth", block: "start" })
-            }
-            className={`relative block w-full truncate py-1.5 pl-4 text-left text-[13px] transition ${
-              active === item.id ? "text-foreground" : "text-foreground/45 hover:text-foreground/80"
-            }`}
-          >
-            {active === item.id && (
-              <motion.span
-                layoutId="report-index"
-                className="absolute -left-px inset-y-1 w-0.5 rounded-full bg-[color:var(--signal)]"
-              />
-            )}
-            {item.title}
-          </button>
-        ))}
-      </div>
-    </nav>
+      </nav>
+      <nav aria-label="Report contents" className="hidden xl:block">
+        <div className="sticky top-4 space-y-0.5 border-l border-white/10">
+          <div className="mb-3 pl-4 font-mono text-[10px] uppercase tracking-[0.24em] text-foreground/40">
+            Contents
+          </div>
+          {items.map((item) => (
+            <button
+              key={item.id}
+              onClick={() => go(item.id)}
+              className={`relative block w-full truncate py-1.5 pl-4 text-left text-[13px] transition ${
+                active === item.id
+                  ? "text-foreground"
+                  : "text-foreground/45 hover:text-foreground/80"
+              }`}
+            >
+              {active === item.id && (
+                <motion.span
+                  layoutId="report-index"
+                  className="absolute -left-px inset-y-1 w-0.5 rounded-full bg-[color:var(--signal)]"
+                />
+              )}
+              {item.title}
+            </button>
+          ))}
+        </div>
+      </nav>
+    </>
   );
 }
 
@@ -194,7 +247,7 @@ function RiskDial({ level, label }: { level: string; label: string }) {
   const r = RISK_LEVEL[level] ?? RISK_LEVEL.none;
   const arc = Math.PI * 52;
   return (
-    <div className="relative w-32 shrink-0 text-center sm:w-40">
+    <div className="relative w-[6.5rem] shrink-0 text-center sm:w-32 lg:w-40">
       <svg viewBox="0 0 120 68" className="w-full" aria-hidden>
         <path
           d="M8 62 A52 52 0 0 1 112 62"
@@ -308,9 +361,9 @@ function FindingCard({
 
   return (
     <li
-      className={`rounded-xl border border-white/5 bg-white/[0.02] p-4 ${review?.decision === "dismissed" ? "opacity-60" : ""}`}
+      className={`rounded-xl border border-white/5 bg-white/[0.02] p-3.5 sm:p-4 ${review?.decision === "dismissed" ? "opacity-60" : ""}`}
     >
-      <div className="flex items-start gap-3">
+      <div className="flex items-start gap-2.5 sm:gap-3">
         <span
           className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${sev.dot}`}
           title={`${sev.label} priority`}
@@ -464,40 +517,56 @@ function FindingCard({
           <div className="mt-3 flex flex-wrap items-center gap-1.5">
             <button
               onClick={() => setExpanded((v) => !v)}
-              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[color:var(--uv)] hover:bg-white/5 max-md:min-h-[34px]"
+              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[color:var(--uv)] hover:bg-white/5 max-md:-ml-2 max-md:min-h-[34px]"
             >
               <Eye className="h-3.5 w-3.5" /> {expanded ? "Less" : "Details"}
             </button>
-            {onReview && <span className="mx-1 h-4 w-px bg-white/10" />}
-            {(onReview
-              ? (["confirmed", "needs_follow_up", "dismissed"] as ReviewDecision[])
-              : []
-            ).map((decision) => {
-              const active = review?.decision === decision;
-              const Icon = decision === "confirmed" ? Check : decision === "dismissed" ? X : Flag;
-              return (
-                <button
-                  key={decision}
-                  disabled={busy}
-                  onClick={() =>
-                    active
-                      ? decide("")
-                      : decision === "confirmed"
-                        ? decide(decision)
-                        : setNoteFor(decision)
-                  }
-                  className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] transition disabled:opacity-40 max-md:min-h-[34px] max-md:px-2.5 ${
-                    active
-                      ? `border-white/20 bg-white/10 ${REVIEW[decision].tone}`
-                      : "border-white/5 text-foreground/55 hover:bg-white/5"
-                  }`}
-                  title={active ? "Undo" : `Mark as ${REVIEW[decision].label.toLowerCase()}`}
-                >
-                  <Icon className="h-3 w-3" /> {REVIEW[decision].label}
-                </button>
-              );
-            })}
             {busy && <Loader2 className="h-3.5 w-3.5 animate-spin text-foreground/50" />}
+            {onReview && <span className="mx-1 h-4 w-px bg-white/10 max-sm:hidden" />}
+            {/* the analyst's review: a full-width segmented control on phones */}
+            {onReview && (
+              <div
+                role="group"
+                aria-label="Your review"
+                className="grid w-full grid-cols-3 gap-0.5 rounded-lg border border-white/[0.07] bg-black/15 p-0.5 sm:flex sm:w-auto sm:gap-1.5 sm:border-0 sm:bg-transparent sm:p-0"
+              >
+                {(["confirmed", "needs_follow_up", "dismissed"] as ReviewDecision[]).map(
+                  (decision) => {
+                    const active = review?.decision === decision;
+                    const Icon =
+                      decision === "confirmed" ? Check : decision === "dismissed" ? X : Flag;
+                    return (
+                      <button
+                        key={decision}
+                        disabled={busy}
+                        onClick={() =>
+                          active
+                            ? decide("")
+                            : decision === "confirmed"
+                              ? decide(decision)
+                              : setNoteFor(decision)
+                        }
+                        aria-pressed={active}
+                        className={`inline-flex min-w-0 items-center justify-center gap-1 rounded-md border px-1 py-1 text-[11.5px] sm:px-2 sm:text-[11px] transition disabled:opacity-40 max-md:min-h-[36px] ${
+                          active
+                            ? `border-white/20 bg-white/10 ${REVIEW[decision].tone}`
+                            : "border-transparent text-foreground/55 hover:bg-white/5 sm:border-white/5"
+                        }`}
+                        title={active ? "Undo" : `Mark as ${REVIEW[decision].label.toLowerCase()}`}
+                      >
+                        <Icon className="h-3 w-3 shrink-0 max-sm:hidden" />
+                        <span className="truncate">
+                          <span className="sm:hidden">
+                            {active ? REVIEW[decision].label : REVIEW[decision].verb}
+                          </span>
+                          <span className="max-sm:hidden">{REVIEW[decision].label}</span>
+                        </span>
+                      </button>
+                    );
+                  },
+                )}
+              </div>
+            )}
           </div>
           {noteFor && (
             <div className="mt-2 flex flex-col gap-2 sm:flex-row">
@@ -511,7 +580,7 @@ function FindingCard({
                     ? "Why is this not an issue? (kept in the audit trail)"
                     : "What needs following up?"
                 }
-                className="flex-1 rounded-lg border border-white/10 bg-black/20 px-3 py-1.5 text-sm focus:outline-none"
+                className="flex-1 rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-[16px] focus:outline-none sm:py-1.5 sm:text-sm"
               />
               <div className="flex gap-2">
                 <button
@@ -637,28 +706,29 @@ export function ReportView({
           }}
           aria-hidden
         />
-        <div className="relative flex flex-wrap items-center gap-x-6 gap-y-3 p-5 sm:p-6 md:p-8">
-          <div className="min-w-0 flex-[1_1_17rem]">
+        <div className="relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 p-5 sm:gap-x-6 sm:p-6 md:p-8">
+          <div className="col-span-2 min-w-0 lg:col-span-1">
             <div className="eyebrow">
               {report.status === "partial" ? "Partial report" : "Investigation report"}
             </div>
-            <h2 className="headline mt-3 text-[clamp(1.8rem,3.6vw,2.7rem)] leading-[1.05]">
+            <h2 className="headline mt-3 text-[clamp(1.55rem,6.6vw,2.7rem)] leading-[1.08] [overflow-wrap:anywhere] sm:text-[clamp(1.8rem,3.6vw,2.7rem)] sm:leading-[1.05]">
               {report.title || "Investigation report"}
             </h2>
-            <div className="mt-3 text-[12.5px] text-foreground/50">
-              {report.plan?.case_type && `${report.plan.case_type} · `}
-              {report.generated_at &&
-                `Prepared ${new Date(report.generated_at).toLocaleString()} · `}
-              AI-assisted draft for human review
-              {reviewedCount > 0 &&
-                ` · ${reviewedCount} finding${reviewedCount === 1 ? "" : "s"} reviewed`}
-            </div>
           </div>
-          <RiskDial level={report.risk_level || "none"} label={risk.label} />
+          <div className="col-start-1 self-end text-[12px] leading-relaxed text-foreground/50 sm:text-[12.5px] lg:-mt-1 lg:self-start">
+            {report.plan?.case_type && `${report.plan.case_type} · `}
+            {report.generated_at && `Prepared ${new Date(report.generated_at).toLocaleString()} · `}
+            AI-assisted draft for human review
+            {reviewedCount > 0 &&
+              ` · ${reviewedCount} finding${reviewedCount === 1 ? "" : "s"} reviewed`}
+          </div>
+          <div className="col-start-2 row-start-2 lg:row-span-2 lg:row-start-1">
+            <RiskDial level={report.risk_level || "none"} label={risk.label} />
+          </div>
         </div>
-        <div className="relative flex flex-wrap items-center gap-2 border-t border-white/[0.07] px-4 py-3 md:px-6">
+        <div className="relative flex flex-wrap items-center gap-2 border-t border-white/[0.07] p-3 md:px-6">
           <div
-            className="flex rounded-full border border-white/10 bg-black/20 p-0.5 text-xs"
+            className="grid w-full grid-cols-2 rounded-full border border-white/10 bg-black/20 p-0.5 text-xs sm:flex sm:w-auto"
             role="tablist"
             aria-label="Report view"
           >
@@ -668,7 +738,7 @@ export function ReportView({
                 role="tab"
                 aria-selected={mode === m}
                 onClick={() => setMode(m)}
-                className={`relative rounded-full px-3.5 py-1.5 capitalize transition ${mode === m ? "text-[color:var(--on-signal)]" : "text-foreground/55 hover:text-foreground"}`}
+                className={`relative rounded-full px-3.5 py-2 capitalize transition sm:py-1.5 ${mode === m ? "text-[color:var(--on-signal)]" : "text-foreground/55 hover:text-foreground"}`}
               >
                 {mode === m && (
                   <motion.span
@@ -680,13 +750,15 @@ export function ReportView({
               </button>
             ))}
           </div>
-          <div className="ml-auto flex flex-wrap gap-2">
+          <div
+            className={`grid w-full gap-1.5 sm:ml-auto sm:flex sm:w-auto sm:gap-2 ${readOnly ? "grid-cols-3" : "grid-cols-4"}`}
+          >
             {(["pdf", "docx", "json"] as const).map((format) => (
               <button
                 key={format}
                 onClick={() => download(format)}
                 disabled={downloading !== null}
-                className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-medium transition hover:bg-white/10 disabled:opacity-50"
+                className={TOOL_BUTTON}
               >
                 {downloading === format ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -696,12 +768,14 @@ export function ReportView({
                 {format === "pdf" ? "PDF" : format === "docx" ? "Word" : "JSON"}
               </button>
             ))}
-            {!readOnly && <SharePanel investigationId={investigationId} />}
+            {!readOnly && (
+              <SharePanel investigationId={investigationId} buttonClassName={TOOL_BUTTON} />
+            )}
           </div>
         </div>
       </header>
 
-      <div className="grid gap-6 xl:grid-cols-[180px_minmax(0,1fr)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-2 xl:grid-cols-[180px_minmax(0,1fr)] xl:gap-6">
         <ReportIndex watch={`${mode}|${report.generated_at}|${fullTimeline}`} />
         <div className="min-w-0 space-y-5">
           <ReportChangesPanel changes={report.changes} />

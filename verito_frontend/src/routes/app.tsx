@@ -1,7 +1,7 @@
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Glyph } from "@/components/brand/Glyph";
+import { AlignLeft } from "lucide-react";
 import { CaseLoader } from "@/components/CaseLoader";
 import { UsageMenu } from "@/components/UsagePanel";
 import { HistorySidebar } from "@/components/HistorySidebar";
@@ -103,6 +103,13 @@ function Workspace() {
   const [currentUser, setCurrentUser] = useState<StoredUser | null>(getUser);
   const subscription = useRef<{ id: string; stop: () => void } | null>(null);
   const activeId = search.case ?? null;
+  // the phone drawer closes with Escape (hardware keyboards, accessibility)
+  useEffect(() => {
+    if (!mobileHist) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMobileHist(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mobileHist]);
   const tabRef = useRef<Tab | undefined>(search.tab);
   tabRef.current = search.tab;
 
@@ -168,6 +175,7 @@ function Workspace() {
 
   const active = useMemo(() => cases.find((c) => c.id === activeId) ?? null, [cases, activeId]);
   const tab: Tab = search.tab ?? (active ? defaultTab(active) : "overview");
+  const running = cases.some((c) => c.status === "processing");
 
   // Attach to the live run (also after a page refresh or when another tab started it)
   const live = Boolean(active?.loaded && active.run.status === "running");
@@ -314,7 +322,7 @@ function Workspace() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="fixed inset-0 z-40 bg-black/60 md:hidden"
+              className="fixed inset-0 z-40 bg-black/60 backdrop-blur-[2px] md:hidden"
               onClick={() => setMobileHist(false)}
             />
             <motion.div
@@ -322,9 +330,24 @@ function Workspace() {
               animate={{ x: 0 }}
               exit={{ x: "-100%" }}
               transition={{ type: "spring", damping: 26, stiffness: 240 }}
-              className="fixed inset-y-0 left-0 z-50 p-2 md:hidden"
+              // swipe left to close, as with any phone drawer
+              drag="x"
+              dragDirectionLock
+              dragConstraints={{ left: 0, right: 0 }}
+              dragElastic={{ left: 0.5, right: 0 }}
+              onDragEnd={(_, info) => {
+                if (info.offset.x < -80 || info.velocity.x < -400) setMobileHist(false);
+              }}
+              role="dialog"
+              aria-label="Case files"
+              className="fixed inset-y-0 left-0 z-50 p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-[max(0.5rem,env(safe-area-inset-top))] md:hidden"
             >
-              <HistorySidebar {...sidebarProps} open={true} onToggle={() => setMobileHist(false)} />
+              <HistorySidebar
+                {...sidebarProps}
+                open={true}
+                drawer
+                onToggle={() => setMobileHist(false)}
+              />
             </motion.div>
           </>
         )}
@@ -333,12 +356,25 @@ function Workspace() {
       {/* Main */}
       <main className="relative flex min-w-0 flex-1 flex-col">
         <header className="relative flex items-center justify-between gap-2 px-3 pb-1 pt-3 md:px-6 md:pt-4">
+          {/* phones: a labelled pill opens the case files drawer (matches the Usage pill) */}
           <button
             onClick={() => setMobileHist(true)}
-            className="grid h-9 w-9 place-items-center rounded-full text-foreground/70 hover:bg-white/5 md:hidden"
-            aria-label="Open case files"
+            aria-label={`Open case files (${cases.length})`}
+            aria-expanded={mobileHist}
+            aria-haspopup="dialog"
+            className="relative flex h-9 shrink-0 items-center gap-2 rounded-full border border-[color:var(--signal)]/35 bg-gradient-to-r from-[color:var(--signal)]/[0.14] to-white/[0.03] pl-2.5 pr-2 text-xs font-medium text-foreground shadow-[0_8px_22px_-14px_var(--signal)] transition hover:border-[color:var(--signal)]/60 active:scale-95 md:hidden"
           >
-            <Glyph name="dossier" className="h-[18px] w-[18px]" />
+            <AlignLeft className="h-4 w-4 text-[color:var(--signal-glow)]" strokeWidth={2.4} />
+            Cases
+            <span className="min-w-[1.375rem] rounded-full bg-white/[0.08] px-1.5 py-0.5 text-center font-mono text-[10.5px] tabular-nums text-foreground/75">
+              {cases.length}
+            </span>
+            {running && (
+              <span
+                className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 animate-pulse rounded-full bg-[color:var(--signal)] ring-2 ring-background"
+                title="An investigation is running"
+              />
+            )}
           </button>
           <nav
             aria-label="Breadcrumb"
@@ -346,12 +382,14 @@ function Workspace() {
           >
             <button
               onClick={handleNew}
-              className="-my-2 shrink-0 py-2 uppercase hover:text-foreground"
+              className="-my-2 shrink-0 py-2 uppercase hover:text-foreground max-md:hidden"
             >
               Case files
             </button>
-            <span aria-hidden>/</span>
-            <span className="truncate text-foreground/75">
+            <span aria-hidden className="max-md:hidden">
+              /
+            </span>
+            <span className="truncate text-foreground/75 max-md:font-sans max-md:text-[13px] max-md:font-medium max-md:normal-case max-md:tracking-normal">
               {active ? active.title || "Untitled case" : "New case"}
             </span>
           </nav>

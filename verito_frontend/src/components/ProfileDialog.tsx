@@ -2,9 +2,20 @@ import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "@tanstack/react-router";
-import { Pencil, X } from "lucide-react";
+import {
+  Briefcase,
+  CalendarDays,
+  ChevronRight,
+  KeyRound,
+  Mail,
+  Pencil,
+  Phone,
+  Trash2,
+  UserRound,
+  X,
+} from "lucide-react";
 import { CaseLoader } from "./CaseLoader";
-import { DateField, Field, PhoneField, SelectField } from "./Field";
+import { DateField, Field, PasswordField, PhoneField, SelectField } from "./Field";
 import { authApi, USER_ROLES, type ProfileUpdate, type UserResponse } from "@/lib/api";
 import { clearToken, setUser, type StoredUser } from "@/lib/auth-store";
 import { countryByCode, joinPhone, splitPhone } from "@/lib/countries";
@@ -32,6 +43,9 @@ const longDate = (iso: string) => {
     year: "numeric",
   });
 };
+
+/** A profile section that saves changes to the account. */
+type EditorProps = { profile: UserResponse; onSaved: (u: UserResponse) => void };
 
 type Details = {
   name: string;
@@ -99,52 +113,65 @@ export function ProfileDialog({
       aria-labelledby="profile-title"
     >
       <motion.div
-        initial={{ opacity: 0, y: 24 }}
+        initial={{ opacity: 0, y: 40 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ type: "spring", stiffness: 300, damping: 30 }}
-        className="float-panel relative flex max-h-[94svh] w-full max-w-xl flex-col overflow-hidden rounded-t-[28px] sm:rounded-[28px]"
+        className="float-panel relative flex max-h-[92svh] w-full max-w-xl flex-col overflow-hidden rounded-t-[28px] sm:max-h-[94svh] sm:rounded-[28px]"
       >
-        <header className="flex items-center gap-4 border-b border-white/[0.07] px-6 py-5">
-          <div className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-[color:var(--signal)] to-[color:var(--brass)] font-[family-name:var(--font-heading)] text-lg font-bold text-[color:var(--on-signal)]">
-            {initialsOf(profile?.name)}
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="eyebrow">Identity file</div>
-            <h2
-              id="profile-title"
-              className="mt-2 truncate font-[family-name:var(--font-heading)] text-xl font-semibold tracking-tight"
-            >
-              {profile?.name ?? "Your profile"}
-            </h2>
-            {profile?.role && (
-              <p className="truncate text-[12.5px] text-foreground/50">{profile.role}</p>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-foreground/50 transition hover:bg-white/[0.06] hover:text-foreground"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </header>
-
-        {!profile ? (
-          <div className="grid place-items-center px-6 py-16">
-            {loadError ? (
-              <p className="text-sm text-[color:var(--thread-glow)]">{loadError}</p>
-            ) : (
-              <CaseLoader label="Pulling your file" />
-            )}
-          </div>
-        ) : (
-          <div className="min-h-0 flex-1 space-y-8 overflow-y-auto px-6 py-6 sidebar-scrollbar">
-            <Particulars profile={profile} onSaved={saved} />
-            <Password profile={profile} onSaved={saved} />
-            <DeleteAccount profile={profile} />
-          </div>
-        )}
+        {/* phones: a grab handle, as on any bottom sheet */}
+        <span
+          className="absolute left-1/2 top-2 h-1 w-10 -translate-x-1/2 rounded-full bg-white/15 sm:hidden"
+          aria-hidden
+        />
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close"
+          className="absolute right-3 top-4 z-10 grid h-10 w-10 place-items-center rounded-full text-foreground/50 transition hover:bg-white/[0.06] hover:text-foreground sm:right-4 sm:top-5 sm:h-9 sm:w-9"
+        >
+          <X className="h-[18px] w-[18px] sm:h-4 sm:w-4" />
+        </button>
+        {/* the header scrolls with the content, so a form has the whole sheet on a phone */}
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain sidebar-scrollbar">
+          <header className="relative flex flex-col items-center gap-3 border-b border-white/[0.07] px-5 pb-5 pt-8 text-center sm:flex-row sm:gap-4 sm:py-5 sm:pl-6 sm:pr-16 sm:text-left">
+            <span
+              className="pointer-events-none absolute -top-16 left-1/2 h-40 w-64 -translate-x-1/2 rounded-full bg-[color:var(--signal)]/15 blur-3xl sm:hidden"
+              aria-hidden
+            />
+            <div className="relative grid h-16 w-16 shrink-0 place-items-center rounded-[20px] bg-gradient-to-br from-[color:var(--signal)] to-[color:var(--brass)] font-[family-name:var(--font-heading)] text-xl font-bold text-[color:var(--on-signal)] shadow-[0_12px_30px_-12px_var(--signal)] sm:h-14 sm:w-14 sm:rounded-2xl sm:text-lg">
+              {initialsOf(profile?.name)}
+            </div>
+            <div className="relative w-full min-w-0 sm:flex-1">
+              <div className="eyebrow">Identity file</div>
+              <h2
+                id="profile-title"
+                className="mt-2 truncate font-[family-name:var(--font-heading)] text-xl font-semibold tracking-tight"
+              >
+                {profile?.name ?? "Your profile"}
+              </h2>
+              {profile && (
+                <p className="mt-0.5 truncate text-[12.5px] text-foreground/50">
+                  {[profile.role, profile.email].filter(Boolean).join(" · ")}
+                </p>
+              )}
+            </div>
+          </header>
+          {!profile ? (
+            <div className="grid place-items-center px-6 py-16">
+              {loadError ? (
+                <p className="text-sm text-[color:var(--thread-glow)]">{loadError}</p>
+              ) : (
+                <CaseLoader label="Pulling your file" />
+              )}
+            </div>
+          ) : (
+            <div className="space-y-6 px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-5 sm:space-y-7 sm:px-6 sm:py-6">
+              <Particulars profile={profile} onSaved={saved} />
+              <Password profile={profile} onSaved={saved} />
+              <DeleteAccount profile={profile} />
+            </div>
+          )}
+        </div>
       </motion.div>
     </div>,
     document.body,
@@ -153,13 +180,7 @@ export function ProfileDialog({
 
 // ── Particulars: read-only until "Edit profile" ──────────────────────────────
 
-function Particulars({
-  profile,
-  onSaved,
-}: {
-  profile: UserResponse;
-  onSaved: (u: UserResponse) => void;
-}) {
+function Particulars({ profile, onSaved }: EditorProps) {
   const [form, setForm] = useState<Details | null>(null); // null = viewing
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -216,32 +237,30 @@ function Particulars({
       title="Particulars"
       action={
         !form && (
-          <button
-            type="button"
-            onClick={() => setForm(detailsOf(profile))}
-            className="btn-ghost !gap-1.5 !px-3.5 !py-1.5 !text-xs"
-          >
-            <Pencil className="h-3.5 w-3.5" /> Edit profile
+          <button type="button" onClick={() => setForm(detailsOf(profile))} className={ROW_BUTTON}>
+            <Pencil className="h-3.5 w-3.5" /> Edit
           </button>
         )
       }
     >
       {!form ? (
-        <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
-          <Readout label="Full name" value={profile.name} />
-          <Readout label="Email" value={profile.email} />
+        <dl className={`${GROUP} divide-y divide-white/[0.06]`}>
+          <Readout icon={<UserRound />} label="Full name" value={profile.name} />
+          <Readout icon={<Mail />} label="Email" value={profile.email} />
           <Readout
+            icon={<CalendarDays />}
             label="Date of birth"
             value={profile.date_of_birth ? longDate(profile.date_of_birth) : ""}
           />
           <Readout
+            icon={<Phone />}
             label="Mobile number"
             value={phone ? `${phone}${country ? ` · ${country.name}` : ""}` : ""}
           />
-          <Readout label="Role" value={profile.role ?? ""} />
+          <Readout icon={<Briefcase />} label="Role" value={profile.role ?? ""} />
         </dl>
       ) : (
-        <form onSubmit={save} className="space-y-4">
+        <form onSubmit={save} className={`${GROUP} space-y-4 p-4`}>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field
               label="Full name"
@@ -293,13 +312,7 @@ function Particulars({
 
 // ── Password: set, or change after confirming the current one ─────────────────
 
-function Password({
-  profile,
-  onSaved,
-}: {
-  profile: UserResponse;
-  onSaved: (u: UserResponse) => void;
-}) {
+function Password({ profile, onSaved }: EditorProps) {
   const hasPassword = profile.has_password !== false;
   // idle → (change) verify → new;  idle → (set) new
   const [step, setStep] = useState<"idle" | "verify" | "new">("idle");
@@ -359,96 +372,98 @@ function Password({
   };
 
   return (
-    <Section
-      title="Password"
-      note={
-        step === "idle"
-          ? hasPassword
-            ? "Your password is set."
-            : "You sign in with Google. Add a password to also sign in with your email."
-          : step === "verify"
-            ? "First, confirm your current password."
-            : hasPassword
-              ? "Verified. Choose your new password."
-              : "Choose a password of at least 8 characters."
-      }
-      action={
-        step === "idle" && (
-          <button
-            type="button"
-            onClick={() => setStep(hasPassword ? "verify" : "new")}
-            className="btn-ghost !px-3.5 !py-1.5 !text-xs"
-          >
-            {hasPassword ? "Change password" : "Set a password"}
-          </button>
-        )
-      }
-    >
-      <AnimatePresence mode="wait" initial={false}>
-        {step !== "idle" && (
-          <motion.form
-            key={step}
-            initial={{ opacity: 0, y: -6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.18 }}
-            onSubmit={step === "verify" ? verify : save}
-            className="space-y-4"
-          >
-            {step === "verify" ? (
-              <Field
-                label="Current password"
-                type="password"
-                autoComplete="current-password"
-                value={current}
-                onChange={(e) => setCurrent(e.target.value)}
-                autoFocus
-                required
+    <Section title="Sign-in & security">
+      <div className={GROUP}>
+        <SettingRow
+          icon={<KeyRound />}
+          title="Password"
+          note={
+            step === "idle"
+              ? hasPassword
+                ? "Your password is set."
+                : "You sign in with Google. Add a password to sign in with your email too."
+              : step === "verify"
+                ? "First, confirm your current password."
+                : hasPassword
+                  ? "Verified. Choose your new password."
+                  : "Choose a password of at least 8 characters."
+          }
+          action={
+            step === "idle" && (
+              <button
+                type="button"
+                onClick={() => setStep(hasPassword ? "verify" : "new")}
+                className={ROW_BUTTON}
+              >
+                {hasPassword ? "Change" : "Set"}
+                <ChevronRight className="-mr-1 h-3.5 w-3.5" />
+              </button>
+            )
+          }
+        />
+        <AnimatePresence mode="wait" initial={false}>
+          {step !== "idle" && (
+            <motion.form
+              key={step}
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.18 }}
+              onSubmit={step === "verify" ? verify : save}
+              className="space-y-4 border-t border-white/[0.06] p-4"
+            >
+              {step === "verify" ? (
+                <PasswordField
+                  label="Current password"
+                  autoComplete="current-password"
+                  value={current}
+                  onChange={(e) => setCurrent(e.target.value)}
+                  autoFocus
+                  required
+                />
+              ) : (
+                <>
+                  {hasPassword && (
+                    <span
+                      className="stamp text-[10px] text-[color:var(--clear)] mix-blend-normal"
+                      style={{ ["--rot" as string]: "-3deg" }}
+                    >
+                      Identity verified
+                    </span>
+                  )}
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <PasswordField
+                      label="New password"
+                      autoComplete="new-password"
+                      placeholder="At least 8 characters"
+                      value={next}
+                      onChange={(e) => setNext(e.target.value)}
+                      autoFocus
+                      required
+                    />
+                    <PasswordField
+                      label="Re-enter new password"
+                      autoComplete="new-password"
+                      value={again}
+                      onChange={(e) => setAgain(e.target.value)}
+                      required
+                    />
+                  </div>
+                </>
+              )}
+              <Problem text={error} />
+              <Actions
+                onCancel={reset}
+                busy={busy}
+                submit={
+                  step === "verify" ? "Continue" : hasPassword ? "Update password" : "Set password"
+                }
+                busyText={step === "verify" ? "Checking…" : "Saving…"}
               />
-            ) : (
-              <>
-                {hasPassword && (
-                  <span
-                    className="stamp text-[10px] text-[color:var(--clear)] mix-blend-normal"
-                    style={{ ["--rot" as string]: "-3deg" }}
-                  >
-                    Identity verified
-                  </span>
-                )}
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Field
-                    label="New password"
-                    type="password"
-                    autoComplete="new-password"
-                    placeholder="At least 8 characters"
-                    value={next}
-                    onChange={(e) => setNext(e.target.value)}
-                    autoFocus
-                    required
-                  />
-                  <Field
-                    label="Re-enter new password"
-                    type="password"
-                    autoComplete="new-password"
-                    value={again}
-                    onChange={(e) => setAgain(e.target.value)}
-                    required
-                  />
-                </div>
-              </>
-            )}
-            <Problem text={error} />
-            <Actions
-              onCancel={reset}
-              busy={busy}
-              submit={
-                step === "verify" ? "Continue" : hasPassword ? "Update password" : "Set password"
-              }
-              busyText={step === "verify" ? "Checking…" : "Saving…"}
-            />
-          </motion.form>
-        )}
-      </AnimatePresence>
+            </motion.form>
+          )}
+        </AnimatePresence>
+      </div>
     </Section>
   );
 }
@@ -494,102 +509,107 @@ function DeleteAccount({ profile }: { profile: UserResponse }) {
   };
 
   return (
-    <Section
-      title="Delete account"
-      note={
-        open
-          ? "This cannot be undone."
-          : "Permanently delete your account and everything stored for it."
-      }
-      action={
-        !open && (
-          <button
-            type="button"
-            onClick={() => setOpen(true)}
-            className="rounded-full border border-[color:var(--thread)]/45 px-3.5 py-1.5 text-xs font-medium text-[color:var(--thread-glow)] transition hover:bg-[color:var(--thread)]/10"
+    <Section title="Danger zone">
+      <div className={`${GROUP} !border-[color:var(--thread)]/25 !bg-[color:var(--thread)]/[0.04]`}>
+        <SettingRow
+          danger
+          icon={<Trash2 />}
+          title="Delete account"
+          note={
+            open ? "This cannot be undone." : "Removes your account and everything stored for it."
+          }
+          action={
+            !open && (
+              <button
+                type="button"
+                onClick={() => setOpen(true)}
+                className={`${ROW_BUTTON} !border-[color:var(--thread)]/45 !text-[color:var(--thread-glow)] hover:!bg-[color:var(--thread)]/10`}
+              >
+                Delete
+                <ChevronRight className="-mr-1 h-3.5 w-3.5" />
+              </button>
+            )
+          }
+        />
+        {open && (
+          <form
+            onSubmit={remove}
+            className="space-y-4 border-t border-[color:var(--thread)]/20 p-4"
           >
-            Delete account…
-          </button>
-        )
-      }
-    >
-      {open && (
-        <form
-          onSubmit={remove}
-          className="space-y-4 rounded-2xl border border-[color:var(--thread)]/30 bg-[color:var(--thread)]/[0.05] p-4"
-        >
-          <div>
-            <p className="text-[13px] font-medium text-foreground/85">This permanently deletes:</p>
-            <ul className="mt-1.5 space-y-1 text-[13px] text-foreground/60">
-              {DELETED.map((item) => (
-                <li key={item} className="flex gap-2">
-                  <span className="mt-[9px] h-px w-2.5 shrink-0 bg-[color:var(--thread-glow)]" />
-                  {item}
-                </li>
-              ))}
-            </ul>
-            <p className="mt-2 text-[12px] text-foreground/45">
-              Download any reports you want to keep first.{" "}
-              <Link to="/privacy" className="underline underline-offset-2 hover:text-foreground">
-                How we handle your data
-              </Link>
-            </p>
-          </div>
-          <Field
-            label="Type your email to confirm"
-            placeholder={profile.email}
-            autoComplete="off"
-            value={confirm}
-            onChange={(e) => setConfirm(e.target.value)}
-            autoFocus
-            required
-          />
-          {hasPassword && (
+            <div>
+              <p className="text-[13px] font-medium text-foreground/85">
+                This permanently deletes:
+              </p>
+              <ul className="mt-1.5 space-y-1 text-[13px] text-foreground/60">
+                {DELETED.map((item) => (
+                  <li key={item} className="flex gap-2">
+                    <span className="mt-[9px] h-px w-2.5 shrink-0 bg-[color:var(--thread-glow)]" />
+                    {item}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 text-[12px] text-foreground/45">
+                Download any reports you want to keep first.{" "}
+                <Link to="/privacy" className="underline underline-offset-2 hover:text-foreground">
+                  How we handle your data
+                </Link>
+              </p>
+            </div>
             <Field
-              label="Password"
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              label="Type your email to confirm"
+              placeholder={profile.email}
+              autoComplete="off"
+              value={confirm}
+              onChange={(e) => setConfirm(e.target.value)}
+              autoFocus
               required
             />
-          )}
-          <Problem text={error} />
-          <Actions
-            onCancel={close}
-            busy={busy}
-            submit="Delete everything permanently"
-            busyText="Deleting…"
-            danger
-          />
-        </form>
-      )}
+            {hasPassword && (
+              <PasswordField
+                label="Password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
+            )}
+            <Problem text={error} />
+            <Actions
+              onCancel={close}
+              busy={busy}
+              submit="Delete everything permanently"
+              busyText="Deleting…"
+              danger
+            />
+          </form>
+        )}
+      </div>
     </Section>
   );
 }
 
 // ── Shared pieces ────────────────────────────────────────────────────────────
 
+/** A card of settings rows, as in a phone's settings app. */
+const GROUP = "overflow-hidden rounded-2xl border border-white/[0.07] bg-white/[0.025]";
+const ROW_BUTTON =
+  "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/12 bg-white/[0.04] px-3.5 py-1.5 text-xs font-medium text-foreground/85 transition hover:bg-white/[0.09] active:scale-95 max-sm:min-h-9";
+
 function Section({
   title,
-  note,
   action,
   children,
 }: {
   title: string;
-  note?: string;
   action?: ReactNode;
   children?: ReactNode;
 }) {
   return (
-    <section className="space-y-4">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h3 className="font-mono text-[10.5px] uppercase tracking-[0.24em] text-[color:var(--brass)]">
-            {title}
-          </h3>
-          {note && <p className="mt-1 text-[13px] text-foreground/50">{note}</p>}
-        </div>
+    <section className="space-y-2.5">
+      <div className="flex min-h-9 items-center justify-between gap-3 px-1">
+        <h3 className="font-mono text-[10.5px] uppercase tracking-[0.24em] text-[color:var(--brass)]">
+          {title}
+        </h3>
         {action}
       </div>
       {children}
@@ -597,17 +617,62 @@ function Section({
   );
 }
 
-function Readout({ label, value }: { label: string; value: string }) {
+function IconTile({ children, danger = false }: { children: ReactNode; danger?: boolean }) {
   return (
-    <div className="min-w-0 border-b border-white/[0.06] pb-3">
-      <dt className="font-mono text-[10px] uppercase tracking-[0.24em] text-foreground/40">
-        {label}
-      </dt>
-      <dd
-        className={`mt-1 truncate text-[15px] ${value ? "text-foreground" : "text-foreground/35"}`}
-      >
-        {value || "Not set"}
-      </dd>
+    <span
+      className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl [&>svg]:h-4 [&>svg]:w-4 ${
+        danger
+          ? "bg-[color:var(--thread)]/12 text-[color:var(--thread-glow)]"
+          : "bg-white/[0.05] text-foreground/55"
+      }`}
+    >
+      {children}
+    </span>
+  );
+}
+
+function SettingRow({
+  icon,
+  title,
+  note,
+  action,
+  danger = false,
+}: {
+  icon: ReactNode;
+  title: string;
+  note: string;
+  action?: ReactNode;
+  danger?: boolean;
+}) {
+  return (
+    <div className="flex items-center gap-3 p-3.5 sm:px-4">
+      <IconTile danger={danger}>{icon}</IconTile>
+      <div className="min-w-0 flex-1">
+        <p
+          className={`text-[14px] font-medium leading-snug ${danger ? "text-[color:var(--thread-glow)]" : "text-foreground"}`}
+        >
+          {title}
+        </p>
+        <p className="mt-0.5 text-[12px] leading-snug text-foreground/50">{note}</p>
+      </div>
+      {action}
+    </div>
+  );
+}
+
+function Readout({ icon, label, value }: { icon: ReactNode; label: string; value: string }) {
+  return (
+    <div className="flex min-w-0 items-center gap-3 px-3.5 py-3 sm:px-4">
+      <IconTile>{icon}</IconTile>
+      <div className="min-w-0 flex-1">
+        <dt className="text-[11.5px] text-foreground/45">{label}</dt>
+        <dd
+          className={`mt-0.5 truncate text-[14.5px] ${value ? "text-foreground" : "text-foreground/35"}`}
+          title={value || undefined}
+        >
+          {value || "Not set"}
+        </dd>
+      </div>
     </div>
   );
 }
@@ -638,7 +703,7 @@ function Actions({
   danger?: boolean;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+    <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end max-sm:[&>button]:w-full">
       <button type="button" onClick={onCancel} disabled={busy} className="btn-ghost">
         Cancel
       </button>

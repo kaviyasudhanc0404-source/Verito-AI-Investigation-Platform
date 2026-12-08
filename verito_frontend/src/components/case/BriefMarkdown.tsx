@@ -1,10 +1,14 @@
-import type { ReactNode } from "react";
+import { createContext, useContext } from "react";
+import { ArrowUpRight, Github, Globe, Linkedin, Mail, type LucideIcon } from "lucide-react";
+import { splitLinks, type Link } from "@/lib/links";
 import { CitedText } from "./Evidence";
 
 /**
  * Renders an Ask Verito answer as a structured brief: headings, bullet and numbered
  * lists (two levels), quotes, rules and tables, with **bold**, *italic*, `code` and
- * evidence citations ([E-006]) inline. Safe to call on a half-streamed answer.
+ * evidence citations ([E-006]) inline. Safe to call on a half-streamed answer. With `links`
+ * (the Verito Guide only), web and email addresses become links; case answers never do,
+ * because their text can quote uploaded evidence.
  *
  * Built for a narrow panel: a table with three or more columns becomes one card per row,
  * stray HTML line breaks become real ones, and internal finding IDs ("(F-02)") are dropped
@@ -95,35 +99,120 @@ const tidy = (text: string) =>
       bare ? `[${bare}]` : m,
     );
 
-/** **bold**, *italic* / _italic_, `code`; everything else goes through the citation renderer. */
-function inline(text: string): ReactNode[] {
-  return tidy(text)
-    .split(/(\*\*[^*]+\*\*|`[^`]+`|\*[^*\s][^*]*\*|_[^_\s][^_]*_)/g)
-    .filter(Boolean)
-    .map((part, i) => {
-      if (/^\*\*[^*]+\*\*$/.test(part))
+const Links = createContext(false);
+
+const anchor = (link: Link) => ({
+  href: link.href,
+  target: link.email ? undefined : "_blank",
+  rel: "noopener noreferrer",
+});
+
+/** "Email: a@b.com" or "**LinkedIn:** https://…" is a labelled link; anything else is not. */
+function labelledLink(text: string) {
+  const match = /^([^:]{1,24}):\s*(.+)$/.exec(text.replace(/\*\*/g, "").trim());
+  if (!match) return null;
+  const [link, ...rest] = splitLinks(match[2]).filter((p) => typeof p !== "string" || /\w/.test(p));
+  return link && typeof link !== "string" && !rest.length ? { name: match[1].trim(), link } : null;
+}
+
+const SITE_ICONS: [RegExp, LucideIcon][] = [
+  [/^mailto:/, Mail],
+  [/linkedin\.com/, Linkedin],
+  [/github\.com/, Github],
+];
+
+/** A list of labelled links (contact details) as one aligned card: icon, label, handle. */
+function LinkCard({ rows }: { rows: { name: string; link: Link }[] }) {
+  return (
+    <div className="divide-y divide-white/[0.06] overflow-hidden rounded-xl border border-white/10 bg-white/[0.03]">
+      {rows.map(({ name, link }, i) => {
+        const Icon = SITE_ICONS.find(([site]) => site.test(link.href))?.[1] ?? Globe;
+        const handle = link.email ? link.label : link.label.split("/").filter(Boolean).pop();
         return (
-          <strong key={i} className="font-semibold text-foreground">
-            <CitedText text={part.slice(2, -2)} />
-          </strong>
+          <a
+            key={i}
+            {...anchor(link)}
+            title={link.email ? link.label : link.href}
+            className="group flex items-center gap-2.5 px-2.5 py-2.5 transition sm:gap-3 sm:px-3 hover:bg-white/[0.05]"
+          >
+            <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-white/10 bg-white/[0.04] text-[color:var(--signal)]">
+              <Icon className="size-4" />
+            </span>
+            <span className="min-w-0 flex-1 leading-tight">
+              <span className="block font-mono text-[9.5px] uppercase tracking-[0.18em] text-foreground/45">
+                {name}
+              </span>
+              <span className="mt-0.5 block truncate text-[13px] text-foreground/90 sm:text-[13.5px] group-hover:text-foreground">
+                {handle}
+              </span>
+            </span>
+            <ArrowUpRight className="size-4 shrink-0 text-foreground/35 max-sm:hidden transition group-hover:-translate-y-px group-hover:translate-x-px group-hover:text-[color:var(--signal)]" />
+          </a>
         );
-      if (/^`[^`]+`$/.test(part))
-        return (
-          <code key={i} className="rounded bg-white/[0.07] px-1 py-px font-mono text-[0.88em]">
-            {part.slice(1, -1)}
-          </code>
-        );
-      if (/^(\*[^*]+\*|_[^_]+_)$/.test(part))
-        return (
-          <em key={i}>
-            <CitedText text={part.slice(1, -1)} />
-          </em>
-        );
-      return <CitedText key={i} text={part} />;
-    });
+      })}
+    </div>
+  );
+}
+
+/** Plain text: citations, plus links when the answer allows them. */
+function Run({ text }: { text: string }) {
+  const links = useContext(Links);
+  if (!links) return <CitedText text={text} />;
+  return (
+    <>
+      {splitLinks(text).map((part, i) =>
+        typeof part === "string" ? (
+          <CitedText key={i} text={part} />
+        ) : (
+          <a
+            key={i}
+            {...anchor(part)}
+            className="font-medium text-[color:var(--signal)] underline decoration-[color:var(--signal)]/40 underline-offset-2 transition [overflow-wrap:anywhere] hover:decoration-[color:var(--signal)]"
+          >
+            {part.label}
+          </a>
+        ),
+      )}
+    </>
+  );
+}
+
+/** **bold**, *italic* / _italic_, `code`; everything else is a plain run. */
+function Inline({ text }: { text: string }) {
+  return (
+    <>
+      {tidy(text)
+        .split(/(\*\*[^*]+\*\*|`[^`]+`|\*[^*\s][^*]*\*|_[^_\s][^_]*_)/g)
+        .filter(Boolean)
+        .map((part, i) => {
+          if (/^\*\*[^*]+\*\*$/.test(part))
+            return (
+              <strong key={i} className="font-semibold text-foreground">
+                <Run text={part.slice(2, -2)} />
+              </strong>
+            );
+          if (/^`[^`]+`$/.test(part))
+            return (
+              <code key={i} className="rounded bg-white/[0.07] px-1 py-px font-mono text-[0.88em]">
+                {part.slice(1, -1)}
+              </code>
+            );
+          if (/^(\*[^*]+\*|_[^_]+_)$/.test(part))
+            return (
+              <em key={i}>
+                <Run text={part.slice(1, -1)} />
+              </em>
+            );
+          return <Run key={i} text={part} />;
+        })}
+    </>
+  );
 }
 
 function List({ items }: { items: Item[] }) {
+  const links = useContext(Links);
+  const contacts = links ? items.map((item) => labelledLink(item.text)) : [];
+  if (contacts.length && contacts.every((row) => row !== null)) return <LinkCard rows={contacts} />;
   const counters = [0, 0];
   return (
     <ul className="space-y-1.5">
@@ -139,7 +228,9 @@ function List({ items }: { items: Item[] }) {
             ) : (
               <span className="mt-[9px] h-px w-3 shrink-0 bg-[color:var(--signal)]" />
             )}
-            <span className="min-w-0">{inline(item.text)}</span>
+            <span className="min-w-0">
+              <Inline text={item.text} />
+            </span>
           </li>
         );
       })}
@@ -153,13 +244,15 @@ function Cell({ text }: { text: string }) {
     .split(BR)
     .map((p) => p.trim().replace(/^[•\-*]\s*/, ""))
     .filter(Boolean);
-  if (parts.length < 2) return <>{inline(parts[0] ?? "")}</>;
+  if (parts.length < 2) return <Inline text={parts[0] ?? ""} />;
   return (
     <ul className="space-y-1">
       {parts.map((p, i) => (
         <li key={i} className="flex gap-2">
           <span className="mt-[9px] h-px w-2.5 shrink-0 bg-[color:var(--signal)]" />
-          <span className="min-w-0">{inline(p)}</span>
+          <span className="min-w-0">
+            <Inline text={p} />
+          </span>
         </li>
       ))}
     </ul>
@@ -173,7 +266,7 @@ function RowCards({ head, rows }: { head: string[]; rows: string[][] }) {
       {rows.map((row, r) => (
         <div key={r} className="rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-3">
           <div className="font-[family-name:var(--font-heading)] text-[14.5px] font-semibold text-foreground">
-            {inline(row[0] ?? "")}
+            <Inline text={row[0] ?? ""} />
           </div>
           <dl className="mt-2 space-y-2">
             {head.slice(1).map((h, j) =>
@@ -195,73 +288,79 @@ function RowCards({ head, rows }: { head: string[]; rows: string[][] }) {
   );
 }
 
-export function BriefMarkdown({ text }: { text: string }) {
+export function BriefMarkdown({ text, links = false }: { text: string; links?: boolean }) {
   return (
-    <div className="space-y-3 text-[14px] leading-relaxed text-foreground/85">
-      {parse(text).map((b, i) => {
-        switch (b.t) {
-          case "h":
-            return b.level <= 2 ? (
-              <h4
-                key={i}
-                className="pt-1 font-[family-name:var(--font-heading)] text-[16px] font-semibold tracking-tight text-foreground"
-              >
-                {inline(b.text)}
-              </h4>
-            ) : (
-              <h5
-                key={i}
-                className="pt-1 font-mono text-[10.5px] uppercase tracking-[0.2em] text-[color:var(--signal)]"
-              >
-                {b.text.replace(/\*\*/g, "")}
-              </h5>
-            );
-          case "list":
-            return <List key={i} items={b.items} />;
-          case "quote":
-            return (
-              <blockquote
-                key={i}
-                className="border-l-2 border-[color:var(--uv)]/50 pl-3 italic text-foreground/70"
-              >
-                {inline(b.text)}
-              </blockquote>
-            );
-          case "hr":
-            return <hr key={i} className="border-white/10" />;
-          case "table":
-            return b.head.length > 2 ? (
-              <RowCards key={i} head={b.head} rows={b.rows} />
-            ) : (
-              <div key={i} className="overflow-x-auto rounded-xl border border-white/10">
-                <table className="w-full text-left text-[13px]">
-                  <thead className="bg-white/[0.04] font-mono text-[10.5px] uppercase tracking-[0.14em] text-foreground/55">
-                    <tr>
-                      {b.head.map((h, j) => (
-                        <th key={j} className="px-3 py-2 font-medium">
-                          {h.replace(/\*\*/g, "")}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-white/[0.06]">
-                    {b.rows.map((row, r) => (
-                      <tr key={r}>
-                        {row.map((c, j) => (
-                          <td key={j} className="px-3 py-2 align-top">
-                            <Cell text={c} />
-                          </td>
+    <Links.Provider value={links}>
+      <div className="space-y-3 text-[14px] leading-relaxed text-foreground/85">
+        {parse(text).map((b, i) => {
+          switch (b.t) {
+            case "h":
+              return b.level <= 2 ? (
+                <h4
+                  key={i}
+                  className="pt-1 font-[family-name:var(--font-heading)] text-[16px] font-semibold tracking-tight text-foreground"
+                >
+                  <Inline text={b.text} />
+                </h4>
+              ) : (
+                <h5
+                  key={i}
+                  className="pt-1 font-mono text-[10.5px] uppercase tracking-[0.2em] text-[color:var(--signal)]"
+                >
+                  {b.text.replace(/\*\*/g, "")}
+                </h5>
+              );
+            case "list":
+              return <List key={i} items={b.items} />;
+            case "quote":
+              return (
+                <blockquote
+                  key={i}
+                  className="border-l-2 border-[color:var(--uv)]/50 pl-3 italic text-foreground/70"
+                >
+                  <Inline text={b.text} />
+                </blockquote>
+              );
+            case "hr":
+              return <hr key={i} className="border-white/10" />;
+            case "table":
+              return b.head.length > 2 ? (
+                <RowCards key={i} head={b.head} rows={b.rows} />
+              ) : (
+                <div key={i} className="overflow-x-auto rounded-xl border border-white/10">
+                  <table className="w-full text-left text-[13px]">
+                    <thead className="bg-white/[0.04] font-mono text-[10.5px] uppercase tracking-[0.14em] text-foreground/55">
+                      <tr>
+                        {b.head.map((h, j) => (
+                          <th key={j} className="px-3 py-2 font-medium">
+                            {h.replace(/\*\*/g, "")}
+                          </th>
                         ))}
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            );
-          default:
-            return <p key={i}>{inline(b.text)}</p>;
-        }
-      })}
-    </div>
+                    </thead>
+                    <tbody className="divide-y divide-white/[0.06]">
+                      {b.rows.map((row, r) => (
+                        <tr key={r}>
+                          {row.map((c, j) => (
+                            <td key={j} className="px-3 py-2 align-top">
+                              <Cell text={c} />
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              );
+            default:
+              return (
+                <p key={i}>
+                  <Inline text={b.text} />
+                </p>
+              );
+          }
+        })}
+      </div>
+    </Links.Provider>
   );
 }

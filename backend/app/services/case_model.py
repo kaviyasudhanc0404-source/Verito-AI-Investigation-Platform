@@ -191,9 +191,6 @@ class Case:
                 parent[root(a)] = root(b)
         return len({root(ref) for ref in parent})
 
-    def is_copy_pair(self, a: str, b: str) -> bool:
-        return any({a, b} == {x, y} for x, y, _ in self.copies)
-
 
 def _same_values(a: Record, b: Record) -> bool:
     """True when every field the two records share holds the same normalised value."""

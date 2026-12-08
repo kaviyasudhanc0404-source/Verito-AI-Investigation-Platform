@@ -171,7 +171,7 @@ export function Composer({
               submit();
             }
           }}
-          className="min-h-[40px] flex-1 resize-none self-center bg-transparent px-1 py-2 text-[15px] leading-6 placeholder:text-foreground/40 focus:outline-none disabled:opacity-50"
+          className="min-h-[40px] min-w-0 flex-1 resize-none self-center bg-transparent px-1 py-2 text-[16px] leading-6 md:text-[15px] placeholder:text-foreground/40 focus:outline-none disabled:opacity-50"
         />
 
         <button

@@ -201,9 +201,6 @@ class Record:
                 found.append((key, date_type(ckey), with_clock(stamp, clock) if clock else stamp))
         return found
 
-    def date_of(self, kind: str) -> Timestamp | None:
-        return next((stamp for _, dtype, stamp in self.dates() if dtype == kind), None)
-
     @cached_property
     def when(self) -> Timestamp | None:
         """The record's main timestamp."""

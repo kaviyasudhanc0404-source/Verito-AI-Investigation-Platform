@@ -10,6 +10,7 @@ import type {
   ActivityEntry,
   AgentStatus,
   CaseStatus,
+  EvidenceItem,
   FinalReport,
   ReviewDecision,
   RunInfo,
@@ -67,8 +68,9 @@ async function request<T>(
   path: string,
   body?: unknown,
   isFormData?: boolean,
+  anonymous = false, // public endpoints (the home-page assistant) get no sign-in token
 ): Promise<T> {
-  const headers: Record<string, string> = authHeaders();
+  const headers: Record<string, string> = anonymous ? {} : authHeaders();
   if (body && !isFormData) headers["Content-Type"] = "application/json";
 
   let res: Response;
@@ -84,7 +86,7 @@ async function request<T>(
       "The server could not be reached. It may be waking up — try again in a moment.",
     );
   }
-  handleAuthFailure(res, path);
+  if (!anonymous) handleAuthFailure(res, path);
   if (!res.ok) throw new ApiError(res.status, await errorDetail(res));
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
@@ -118,6 +120,68 @@ export async function readEventStream(
     }
   }
 }
+
+/**
+ * POST a question and read the answer as it streams ({"delta"} events, then {"done"} or
+ * {"error"}). onDelta receives each text piece; resolves with the final event.
+ * Anonymous requests (the home-page assistant) carry no sign-in token.
+ */
+async function streamAnswer(
+  path: string,
+  body: unknown,
+  onDelta: (piece: string) => void,
+  { signal, anonymous = false }: { signal?: AbortSignal; anonymous?: boolean } = {},
+): Promise<Record<string, unknown>> {
+  const res = await fetch(`${API_BASE_URL}${path}`, {
+    method: "POST",
+    headers: {
+      ...(anonymous ? {} : authHeaders()),
+      "Content-Type": "application/json",
+      Accept: "text/event-stream",
+    },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!anonymous) handleAuthFailure(res, path);
+  if (!res.ok) throw new ApiError(res.status, await errorDetail(res));
+  let done: Record<string, unknown> = {};
+  let failure = "";
+  await readEventStream(
+    res,
+    (data) => {
+      if (typeof data.delta === "string") onDelta(data.delta);
+      else if (typeof data.error === "string") failure = data.error;
+      else if (data.done) done = data;
+    },
+    signal,
+  );
+  if (failure) throw new ApiError(500, failure);
+  return done;
+}
+
+/** A microphone recording as the form the transcription endpoints expect. */
+function voiceForm(audio: Blob): FormData {
+  const form = new FormData();
+  form.append("audio", audio, "voice.webm");
+  return form;
+}
+
+// ── Home-page assistant ────────────────────────────────────────────────────────
+
+export interface AssistantTurn {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export const assistantApi = {
+  /** Answer the conversation's last question about Verito, streaming the reply into onDelta. */
+  stream: (messages: AssistantTurn[], onDelta: (piece: string) => void, signal?: AbortSignal) =>
+    streamAnswer("/assistant/stream", { messages }, onDelta, { signal, anonymous: true }),
+
+  /** A spoken question as text. */
+  transcribe: (audio: Blob) =>
+    request<{ text: string }>("POST", "/assistant/transcribe", voiceForm(audio), true, true),
+};
 
 // ── Health ─────────────────────────────────────────────────────────────────────
 
@@ -234,7 +298,7 @@ export const evidenceApi = {
     investigationId: string,
     files: File[],
     onProgress?: (fraction: number) => void,
-  ): Promise<EvidenceItemResponse[]> =>
+  ): Promise<EvidenceItem[]> =>
     new Promise((resolve, reject) => {
       const form = new FormData();
       files.forEach((f) => form.append("files", f));
@@ -252,7 +316,7 @@ export const evidenceApi = {
         } catch {
           body = null;
         }
-        if (xhr.status >= 200 && xhr.status < 300) resolve(body as EvidenceItemResponse[]);
+        if (xhr.status >= 200 && xhr.status < 300) resolve(body as EvidenceItem[]);
         else {
           const detail = (body as { detail?: unknown } | null)?.detail;
           reject(
@@ -268,8 +332,7 @@ export const evidenceApi = {
       xhr.send(form);
     }),
 
-  list: (investigationId: string) =>
-    request<EvidenceItemResponse[]>("GET", `/evidence/${investigationId}`),
+  list: (investigationId: string) => request<EvidenceItem[]>("GET", `/evidence/${investigationId}`),
 
   view: (investigationId: string, evidenceId: string) =>
     request<EvidenceText>("GET", `/evidence/${investigationId}/${evidenceId}`),
@@ -311,36 +374,15 @@ export const chatApi = {
     text: string,
     onDelta: (piece: string) => void,
   ): Promise<ChatMessageResponse[]> => {
-    const res = await fetch(`${API_BASE_URL}/chat/${investigationId}/stream`, {
-      method: "POST",
-      headers: {
-        ...authHeaders(),
-        "Content-Type": "application/json",
-        Accept: "text/event-stream",
-      },
-      body: JSON.stringify({ text }),
-    });
-    handleAuthFailure(res, "/chat");
-    if (!res.ok) throw new ApiError(res.status, await errorDetail(res));
-    let saved: ChatMessageResponse[] = [];
-    let failure = "";
-    await readEventStream(res, (data) => {
-      if (typeof data.delta === "string") onDelta(data.delta);
-      if (data.done) saved = data.messages as ChatMessageResponse[];
-      if (typeof data.error === "string") failure = data.error;
-    });
-    if (failure) throw new ApiError(500, failure);
-    return saved;
+    const done = await streamAnswer(`/chat/${investigationId}/stream`, { text }, onDelta);
+    return (done.messages as ChatMessageResponse[] | undefined) ?? [];
   },
 
   history: (investigationId: string) =>
     request<ChatMessageResponse[]>("GET", `/chat/${investigationId}`),
 
-  transcribe: (audio: Blob) => {
-    const form = new FormData();
-    form.append("audio", audio, "voice.webm");
-    return request<{ text: string }>("POST", "/chat/transcribe", form, true);
-  },
+  transcribe: (audio: Blob) =>
+    request<{ text: string }>("POST", "/chat/transcribe", voiceForm(audio), true),
 };
 
 // ── Reports ────────────────────────────────────────────────────────────────────
@@ -466,23 +508,11 @@ export interface InvestigationResponse {
   pinned: boolean;
   sample?: boolean;
   created_at: string;
-  evidence: EvidenceItemResponse[];
+  evidence: EvidenceItem[];
   runs: AgentRunResponse[];
   report?: FinalReport;
   chat: ChatMessageResponse[];
   run: RunInfo;
-}
-
-export interface EvidenceItemResponse {
-  id: string;
-  name: string;
-  kind: "doc" | "image" | "audio" | "text" | "chat" | "map" | "video";
-  size?: number;
-  sha256?: string;
-  status?: string;
-  records?: number;
-  notes?: string[];
-  shared?: boolean;
 }
 
 export interface AgentRunResponse {

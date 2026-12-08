@@ -12,10 +12,11 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
+import { Eye, EyeOff } from "lucide-react";
 import { COUNTRIES } from "@/lib/countries";
 
 const control =
-  "w-full rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-[15px] text-foreground transition placeholder:text-foreground/30 focus:border-[color:var(--signal)]/60 focus:bg-white/[0.05] focus:outline-none disabled:opacity-50";
+  "w-full rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-[16px] text-foreground md:text-[15px] transition placeholder:text-foreground/30 focus:border-[color:var(--signal)]/60 focus:bg-white/[0.05] focus:outline-none disabled:opacity-50";
 const trigger = `${control} flex items-center gap-3 text-left aria-expanded:border-[color:var(--signal)]/60 aria-expanded:bg-white/[0.05]`;
 const labelText =
   "mb-1.5 block font-mono text-[10px] uppercase tracking-[0.24em] text-foreground/45";
@@ -41,18 +42,53 @@ function Chevron({ open = false }: { open?: boolean }) {
   );
 }
 
-/** A labelled text input — sign-in, sign-up and the profile file share it. */
-export function Field({
-  label,
-  hint,
-  ...rest
-}: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: ReactNode }) {
+type FieldProps = InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: ReactNode };
+
+/** A labelled text input — sign-in, sign-up and the profile file share it. `trailing` sits inside its right edge. */
+export function Field({ label, hint, trailing, ...rest }: FieldProps & { trailing?: ReactNode }) {
   return (
     <label className="block min-w-0">
       <span className={labelText}>{label}</span>
-      <input {...rest} className={control} />
+      {trailing ? (
+        <span className="relative block">
+          <input {...rest} className={`${control} pr-12`} />
+          <span className="absolute inset-y-0 right-1 flex items-center">{trailing}</span>
+        </span>
+      ) : (
+        <input {...rest} className={control} />
+      )}
       <Hint>{hint}</Hint>
     </label>
+  );
+}
+
+/** A password input with a show / hide button and a Caps Lock warning. */
+export function PasswordField({ hint, onKeyUp, ...rest }: Omit<FieldProps, "type">) {
+  const [shown, setShown] = useState(false);
+  const [capsLock, setCapsLock] = useState(false);
+  return (
+    <Field
+      {...rest}
+      type={shown ? "text" : "password"}
+      autoCapitalize="none"
+      spellCheck={false}
+      onKeyUp={(e) => {
+        setCapsLock(e.getModifierState("CapsLock"));
+        onKeyUp?.(e);
+      }}
+      hint={capsLock ? <span className="text-[color:var(--brass)]">Caps Lock is on.</span> : hint}
+      trailing={
+        <button
+          type="button"
+          onClick={() => setShown((s) => !s)}
+          aria-label={shown ? "Hide password" : "Show password"}
+          aria-pressed={shown}
+          className="grid h-10 w-10 place-items-center rounded-lg text-foreground/40 transition hover:text-foreground"
+        >
+          {shown ? <EyeOff className="h-[18px] w-[18px]" /> : <Eye className="h-[18px] w-[18px]" />}
+        </button>
+      }
+    />
   );
 }
 
