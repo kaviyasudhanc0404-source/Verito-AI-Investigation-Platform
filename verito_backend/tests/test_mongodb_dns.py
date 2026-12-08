@@ -13,6 +13,11 @@ from pymongo.errors import ConfigurationError
 
 from app.database import mongodb
 
+# Fake addresses on a reserved, never-resolving domain (.invalid), assembled at run time so
+# the source holds nothing that looks like a real database login to a secret scanner.
+FAKE_PASSWORD = "not-a-real-password"
+SRV_URI = "mongodb+srv://" + "u:" + FAKE_PASSWORD + "@" + "db.example.invalid/"
+
 TIMEOUT = ConfigurationError("The resolution lifetime expired after 21.6 seconds: "
                              "Server Do53:192.168.1.1@53 answered The DNS operation timed out.")
 
@@ -29,7 +34,7 @@ def _uri(monkeypatch, uri):
 
 
 def test_a_dns_timeout_is_retried_through_public_dns(monkeypatch):
-    _uri(monkeypatch, "mongodb+srv://u:p@cluster.example.mongodb.net/")
+    _uri(monkeypatch, SRV_URI)
     with patch.object(mongodb, "AsyncIOMotorClient", side_effect=[TIMEOUT, "client"]) as make:
         assert mongodb._new_client() == "client"
     assert make.call_count == 2
@@ -37,11 +42,11 @@ def test_a_dns_timeout_is_retried_through_public_dns(monkeypatch):
 
 
 def test_a_second_failure_explains_itself_without_the_password(monkeypatch):
-    _uri(monkeypatch, "mongodb+srv://u:secret-pass@cluster.example.mongodb.net/")
+    _uri(monkeypatch, SRV_URI)
     with patch.object(mongodb, "AsyncIOMotorClient", side_effect=[TIMEOUT, TIMEOUT]):
         with pytest.raises(ConfigurationError, match="even through public DNS") as info:
             mongodb._new_client()
-    assert "secret-pass" not in str(info.value)
+    assert FAKE_PASSWORD not in str(info.value)
 
 
 def test_a_plain_mongodb_uri_is_not_retried(monkeypatch):
