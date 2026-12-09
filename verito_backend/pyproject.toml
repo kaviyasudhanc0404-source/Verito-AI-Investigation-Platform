@@ -9,7 +9,7 @@ description = "VERITO — agentic AI investigation platform (FastAPI backend)"
 requires-python = ">=3.11,<3.14"
 dependencies = [
     "fastapi[standard]==0.115.6",
-    "sentry-sdk[fastapi]==3.0.2",
+    "sentry-sdk==3.0.2",
     "uvicorn[standard]==0.32.1",
     "python-multipart==0.0.20",
     "motor==3.6.0",
@@ -39,3 +39,12 @@ dependencies = [
 
 [tool.fastapi]
 entrypoint = "app.main:app"
+
+# FastAPI Cloud installs the project itself after its dependencies. The importable code is the
+# `app` package only; evals/, scripts/ and tests/ are not part of what gets installed.
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["app*"]
