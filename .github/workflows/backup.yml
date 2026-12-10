@@ -1,5 +1,5 @@
 # Weekly MongoDB backup into the private storage bucket (backups/mongodb/, newest 8 kept).
-# See verito_backend/scripts/backup_db.py; secrets: DEPLOYMENT.md, section 6. The keep-alive workflow keeps
+# See verito_backend/scripts/backup_db.py; secrets: DEPLOYMENT.md, section 5. The keep-alive workflow keeps
 # this one enabled through GitHub's 60-day pause.
 name: Back up the database
 

@@ -1,6 +1,6 @@
 {
-  "name": "TMH Central Supply procurement review (CASE_FILES)",
-  "description": "Ground truth from CASE_FILES_ANSWER_KEY.md. A fact counts as found when a reported finding, or a hypothesis the agents marked supported, matches ANY of its alternatives (an alternative matches when ALL its terms appear, case-insensitive). Red herrings count as false positives when a high- or medium-severity finding names them.",
+  "name": "TMH Central Supply procurement review",
+  "description": "Ground truth for the fictional TMH sample case. A fact counts as found when a reported finding, or a hypothesis the agents marked supported, matches ANY of its alternatives (an alternative matches when ALL its terms appear, case-insensitive). Red herrings count as false positives when a high- or medium-severity finding names them.",
   "facts": [
     {"id": 1, "fact": "One supervisor raised and approved every order to the vendor, split to stay under the approval limit",
      "any": [["raised", "approved"], ["created", "approved"], ["same user", "approv"], ["split"], ["approval limit"], ["threshold"], ["1,00,000"]]},

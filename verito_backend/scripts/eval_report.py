@@ -101,32 +101,45 @@ def score(report: dict, key: dict) -> dict:
 
 
 def markdown(result: dict) -> str:
+    """The scorecard as a short, readable Markdown page (evals/results/latest.md)."""
     r, fp, cv, gr = result["recall"], result["false_positives"], result["citation_validity"], result["grounding"]
+    scored = result["scored_at"].replace("T", " ")[:16] + " UTC"
+
+    def pct(value: float) -> str:  # 73.3 → "73.3%", 100.0 → "100%"
+        return f"{value:g}%"
+
     lines = [
-        f"# Verito Accuracy Scorecard — {result['case']}",
+        "# Accuracy Scorecard",
         "",
-        f"Report: **{result['report_title']}** · scored {result['scored_at']}",
+        f"How Verito's report on the **{result['case']}** compares with the case's answer key.",
+        "All people and companies in the case are fictional.",
+        "",
+        f"**Report:** {result['report_title']} &nbsp;·&nbsp; **Scored:** {scored}",
         "",
         "| Metric | Result |",
         "|---|---|",
-        f"| Ground-truth facts found (recall) | **{r['found']} / {r['total']}** ({r['pct']}%) |",
+        f"| Planted facts found | **{r['found']} / {r['total']}** ({pct(r['pct'])}) |",
         f"| Red herrings wrongly flagged | **{fp['flagged']} / {fp['total']}** (lower is better) |",
-        f"| Citations pointing at real evidence | {cv['valid']} / {cv['total']} ({cv['pct']}%) |",
-        f"| Findings with source records | {gr['grounded']} / {gr['total']} ({gr['pct']}%) |",
-        "",
-        "## Facts",
-        "",
-        "| # | Fact | Found | Matched by |",
-        "|---|---|---|---|",
+        f"| Citations pointing at real evidence | **{cv['valid']} / {cv['total']}** ({pct(cv['pct'])}) |",
+        f"| Findings backed by source records | **{gr['grounded']} / {gr['total']}** ({pct(gr['pct'])}) |",
     ]
-    lines += [f"| {f['id']} | {f['fact']} | {'✅' if f['found'] else '❌'} | {', '.join(f['matched_by']) or '—'} |"
-              for f in result["facts"]]
-    lines += ["", "## Red herrings (should NOT be reported)", "", "| ID | Item | Flagged by |", "|---|---|---|"]
-    lines += [f"| {h['id']} | {h['what']} | {', '.join(h['flagged_by']) or '✅ not flagged'} |"
-              for h in result["red_herrings"]]
     if result["hypotheses"]:
-        lines += ["", "## Hypotheses tested", ""]
-        lines += [f"- {h['id']}: {h['verdict']}" for h in result["hypotheses"]]
+        verdicts = " · ".join(f"{h['id']} {h['verdict']}" for h in result["hypotheses"])
+        lines.append(f"| Hypotheses tested | {verdicts} |")
+    lines += ["", "## Planted facts", "", "| # | Fact | Result | Found in |", "|:-:|---|:-:|---|"]
+    lines += [f"| {f['id']} | {f['fact']} | {'✅ Found' if f['found'] else '❌ Missed'} | "
+              f"{', '.join(f['matched_by']) or '—'} |" for f in result["facts"]]
+    lines += ["", "## Red herrings (must not be reported)", "", "| # | Item | Result |", "|:-:|---|:-:|"]
+    lines += [f"| {h['id']} | {h['what']} | "
+              f"{'❌ Flagged in ' + ', '.join(h['flagged_by']) if h['flagged_by'] else '✅ Not flagged'} |"
+              for h in result["red_herrings"]]
+    lines += [
+        "", "## Re-run", "",
+        "```bash",
+        "cd verito_backend",
+        "python -m scripts.eval_report --investigation <id> --out evals/results/latest.md",
+        "```",
+    ]
     return "\n".join(lines) + "\n"
 
 

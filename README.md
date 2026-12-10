@@ -2,10 +2,6 @@
 
 <img src="docs/screenshots/hero.jpg" alt="Verito: Every clue, connected." width="100%">
 
-<br>
-
-<code>CASE Nº 0417 · VERITO · STATUS: LIVE · 10 AGENTS ON STANDBY</code>
-
 <h1>VERITO</h1>
 
 <b>An agentic AI investigation platform.</b><br>
@@ -210,9 +206,9 @@ An **Accuracy Scorecard** ([`scripts/eval_report.py`](verito_backend/scripts/eva
 | AI tokens per run | ≈ 60k | ≈ 68k first run · ≈ 25k re-run |
 | Backend peak memory | several GB | **≈ 200 MiB** |
 
-<sub>¹ Reached after two rule fixes the scorecard exposed: a password reset after failed sign-ins is now low priority, and a shared town or postal code no longer counts as a shared home address. Both have regression tests.</sub>
+<sub>¹ After two rule fixes the scorecard itself exposed, each now covered by a regression test.</sub>
 
-The 4 missed facts are reported openly in [`evals/results/latest.md`](verito_backend/evals/results/latest.md). They are the next targets.
+Full fact-by-fact results, including the 4 misses, are in [`latest.md`](verito_backend/evals/results/latest.md).
 
 ---
 
@@ -223,10 +219,9 @@ The 4 missed facts are reported openly in [`evals/results/latest.md`](verito_bac
 <td width="50%" valign="top">
 
 **Runs on free plans, by design**
-- 0.1 CPU / 500 MiB backend. Light parsers replaced Docling + torch, which brought memory from several GB to ≈ 200 MiB.
-- **Resumable runs.** Every event is persisted with a sequence number, so a refresh, a second tab or a server restart resumes the same live stream.
-- **Stalled-run recovery** after a scale-to-zero. Files already read and AI answers already received are reused.
-- Fair-use limits per user: 3 runs and 40 questions a day, plus per-file, per-case and per-account storage caps.
+- Fits a 0.1 CPU / 500 MiB server: lightweight parsers instead of heavy ML libraries.
+- **Resumable runs.** Every event is saved in order, so a refresh, a second tab or a server restart picks up the same live stream, reusing files already read and AI answers already received.
+- **Fair-use limits** per user: 3 runs and 40 questions a day, plus storage caps per file, case and account.
 
 </td>
 <td width="50%" valign="top">
@@ -308,29 +303,26 @@ flowchart LR
 
 **Try it live:** [verito-ai-investigation-platform.vercel.app](https://verito-ai-investigation-platform.vercel.app). Create a free account, then choose **Open the demo** to explore the finished sample case. It needs no files and uses none of your daily runs.
 
-**Run it locally:**
+**Run it locally** (Python 3.12, Node 22):
 
 ```bash
-# Backend: http://localhost:8000
+# 1. Backend → http://localhost:8000
 cd verito_backend
-python -m venv venv && venv\Scripts\activate         # macOS / Linux: source venv/bin/activate
+python -m venv venv
+source venv/bin/activate              # Windows: venv\Scripts\activate
 pip install -r requirements-dev.txt
-copy .env.example .env                                # macOS / Linux: cp; then fill in the keys
+cp .env.example .env                  # then fill in your keys
 uvicorn app.main:app --reload --port 8000
 
-# Frontend: http://localhost:3000
+# 2. Frontend → http://localhost:3000 (in a second terminal)
 cd verito_frontend
 npm ci
-copy .env.example .env.local                          # set VITE_API_BASE_URL=http://localhost:8000/api
+cp .env.example .env.local            # set VITE_API_BASE_URL=http://localhost:8000/api
 npm run dev
-```
 
-**Test and evaluate:**
-
-```bash
+# 3. Tests (offline: no network calls)
 cd verito_backend
-python -m pytest                                       # offline suite, no network needed
-python -m scripts.eval_report --investigation <id>     # Accuracy Scorecard for any finished case
+python -m pytest
 ```
 
 Deploying your own copy on free plans is covered step by step in [DEPLOYMENT.md](DEPLOYMENT.md).
