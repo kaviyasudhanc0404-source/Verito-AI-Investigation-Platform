@@ -79,7 +79,7 @@ export function ReportChangesPanel({ changes }: { changes?: ReportChanges }) {
           run.
         </p>
       ) : (
-        <div className="mt-3 grid gap-4 md:grid-cols-2">
+        <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2">
           <Group title="New findings" tone="text-[color:var(--signal-glow)]" items={added} />
           <Group
             title="Changed"

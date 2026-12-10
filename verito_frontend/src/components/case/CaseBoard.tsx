@@ -431,7 +431,7 @@ export function CaseBoard({ runs }: { runs: AgentRun[] }) {
       <div className="hidden @4xl:block">
         <Board runs={runs} layout={WIDE} />
       </div>
-      <div className="grid gap-3 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] @2xl:items-start @2xl:gap-4 @4xl:hidden">
+      <div className="grid grid-cols-1 gap-3 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] @2xl:items-start @2xl:gap-4 @4xl:hidden">
         <div className="float-panel relative overflow-hidden rounded-[22px] p-4 @2xl:sticky @2xl:top-4">
           <BoardStatus runs={runs} />
           <p className="mt-3 border-t border-white/[0.07] pt-3 text-[11.5px] leading-snug text-foreground/45">

@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { SquarePen, X } from "lucide-react";
+import { Maximize2, Minimize2, SquarePen, X } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useMediaQuery } from "@/lib/media";
 import { useSpeaker } from "@/lib/speech";
@@ -12,18 +12,31 @@ import type { Assistant } from "./useAssistant";
  * The Verito Guide, styled as a case dossier: forensic graph paper under an aurora,
  * viewfinder corners, a red thread that runs while the guide works.
  * Desktop: a panel that drops from the top right, under the launcher. Phones: a sheet
- * between the top capsule and the dock, lifted above the keyboard.
+ * between the top capsule and the dock, lifted above the keyboard, which can expand to
+ * full screen: the same rounded card, edge to edge with a small margin (the choice is kept
+ * until the page is reloaded).
  * Voice: ask by microphone (Whisper); Listen on an answer reads it aloud (the browser's own voices).
  * Loaded on first open (see Assistant.tsx), so it is not part of the home page's first download.
  */
 
 const spring = { type: "spring", stiffness: 380, damping: 32 } as const;
 
+// Where the panel sits. On phones the sheet (between the top capsule and the dock) and full
+// screen (over both, inside the safe area) differ only in their top and bottom edges, which
+// ease between the two; the keyboard inset replaces the bottom edge while it is open.
+const FRAME = {
+  full: "top-[calc(env(safe-area-inset-top)+0.5rem)] bottom-[calc(env(safe-area-inset-bottom)+0.5rem)] z-[60]",
+  sheet:
+    "top-[4.4rem] bottom-[calc(env(safe-area-inset-bottom)+4.35rem)] z-50 md:inset-x-auto md:bottom-auto md:right-5 md:top-[5.6rem] md:h-[min(44rem,calc(100dvh-7.5rem))] md:w-[27rem] md:origin-top-right",
+};
+
 export default function AssistantPanel({ assistant }: { assistant: Assistant }) {
   const { open, setOpen, messages, state, glyph, mic, reading, ask, retry, stop, reset } =
     assistant;
   const { setMic, setReading } = assistant;
   const phone = useMediaQuery("(max-width: 767px)");
+  const [full, setFull] = useState(false);
+  const expanded = phone && full; // full screen is a phone layout; wider screens keep the panel
   const keyboard = useKeyboardInset(open && phone);
   const speaker = useSpeaker();
   const { stop: silence } = speaker;
@@ -91,20 +104,22 @@ export default function AssistantPanel({ assistant }: { assistant: Assistant }) 
             exit={{ opacity: 0, y: phone ? 32 : -16, scale: 0.96, filter: "blur(6px)" }}
             transition={spring}
             style={keyboard ? { bottom: keyboard + 8 } : undefined}
-            className="float-panel fixed inset-x-2 bottom-[calc(env(safe-area-inset-bottom)+5.1rem)] top-[4.4rem] z-50 flex origin-bottom flex-col overflow-hidden rounded-[28px] md:inset-x-auto md:bottom-auto md:right-5 md:top-[5.6rem] md:h-[min(44rem,calc(100dvh-7.5rem))] md:w-[27rem] md:origin-top-right"
+            className={`float-panel fixed inset-x-2 flex origin-bottom flex-col overflow-hidden rounded-[28px] transition-[top,bottom] duration-300 ease-out ${
+              expanded ? FRAME.full : FRAME.sheet
+            }`}
           >
             <span className="guide-paper pointer-events-none absolute inset-x-0 top-0 h-72" />
             <Corners />
 
-            <header className="relative flex items-center gap-3 py-3.5 pl-5 pr-3">
+            <header className="relative flex items-center gap-2.5 py-3.5 pl-4 pr-3 sm:gap-3 sm:pl-5">
               <span className="relative grid h-11 w-11 shrink-0 place-items-center rounded-2xl border border-white/10 bg-gradient-to-br from-white/[0.08] to-white/[0.01] shadow-[inset_0_1px_0_oklch(1_0_0/0.12)]">
                 <AssistantGlyph state={glyph} className="h-8 w-8" />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="font-mono text-[9.5px] uppercase tracking-[0.24em] text-[color:var(--brass)]/75">
+                <p className="truncate font-mono text-[9.5px] uppercase tracking-[0.24em] text-[color:var(--brass)]/75">
                   Case assistant
                 </p>
-                <h2 className="font-[family-name:var(--font-heading)] text-[16px] font-semibold leading-tight tracking-tight">
+                <h2 className="truncate font-[family-name:var(--font-heading)] text-[16px] font-semibold leading-tight tracking-tight">
                   Verito Guide
                 </h2>
                 <p className="mt-0.5 flex items-center gap-1.5 truncate text-[11px] text-foreground/50">
@@ -129,20 +144,34 @@ export default function AssistantPanel({ assistant }: { assistant: Assistant }) 
                   </motion.span>
                 </p>
               </div>
-              {messages.length > 0 && (
-                <IconButton
-                  label="New conversation"
-                  onClick={() => {
-                    silence();
-                    reset();
-                  }}
-                >
-                  <SquarePen className="h-[17px] w-[17px]" />
+              <div className="flex shrink-0 items-center">
+                {messages.length > 0 && (
+                  <IconButton
+                    label="New conversation"
+                    onClick={() => {
+                      silence();
+                      reset();
+                    }}
+                  >
+                    <SquarePen className="h-[17px] w-[17px]" />
+                  </IconButton>
+                )}
+                {phone && (
+                  <IconButton
+                    label={full ? "Exit full screen" : "Full screen"}
+                    onClick={() => setFull(!full)}
+                  >
+                    {full ? (
+                      <Minimize2 className="h-[17px] w-[17px]" />
+                    ) : (
+                      <Maximize2 className="h-[17px] w-[17px]" />
+                    )}
+                  </IconButton>
+                )}
+                <IconButton label="Close" onClick={() => setOpen(false)}>
+                  <X className="h-[18px] w-[18px]" />
                 </IconButton>
-              )}
-              <IconButton label="Close" onClick={() => setOpen(false)}>
-                <X className="h-[18px] w-[18px]" />
-              </IconButton>
+              </div>
             </header>
 
             {/* the red thread: runs while the guide works */}

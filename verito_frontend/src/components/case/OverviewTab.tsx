@@ -67,7 +67,7 @@ function StorageMeter({ evidence }: { evidence: EvidenceItem[] }) {
     ["Your account", usage.storage.used_bytes, usage.storage.limit_bytes],
   ];
   return (
-    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+    <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
       {rows.map(([label, used, limit]) => {
         const fraction = limit ? Math.min(used / limit, 1) : 0;
         return (
@@ -149,7 +149,7 @@ export function OverviewTab({
           : "Add the evidence files to investigate.";
 
   return (
-    <div className="grid gap-4 lg:grid-cols-3">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
       {/* The brief */}
       <section className="glass rounded-3xl p-5 sm:p-6 md:p-7 lg:col-span-2">
         <div className="flex items-center justify-between">
@@ -312,7 +312,7 @@ export function OverviewTab({
             </span>
           </button>
         ) : (
-          <ul className="mt-4 grid gap-2 sm:mt-5 sm:gap-3 md:grid-cols-2 xl:grid-cols-3">
+          <ul className="mt-4 grid grid-cols-1 gap-2 sm:mt-5 sm:gap-3 md:grid-cols-2 xl:grid-cols-3">
             {evidence.map((item, i) => {
               const status = item.status ?? "uploaded";
               return (

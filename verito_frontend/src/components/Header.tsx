@@ -10,10 +10,10 @@ import { preloadPanel, useAssistant, type Assistant } from "./assistant/useAssis
 
 type Icon = ComponentType<{ className?: string }>;
 
-const SECTIONS: { id: string; label: string; short: string; icon: Icon }[] = [
-  { id: "lineup", label: "Agents", short: "Agents", icon: Users },
-  { id: "method", label: "Method", short: "Method", icon: Workflow },
-  { id: "capabilities", label: "Capabilities", short: "Features", icon: LayoutGrid },
+const SECTIONS: { id: string; label: string; icon: Icon }[] = [
+  { id: "lineup", label: "Agents", icon: Users },
+  { id: "method", label: "Method", icon: Workflow },
+  { id: "capabilities", label: "Capabilities", icon: LayoutGrid },
 ];
 const SECTION_IDS = SECTIONS.map((s) => s.id);
 
@@ -201,37 +201,28 @@ function useActiveSection() {
   return active;
 }
 
-const TAB =
-  "flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-0.5 transition active:scale-95";
+const TAB = "grid h-full min-w-0 flex-1 place-items-center transition active:scale-90";
 
-/** A dock tab's icon and label; the selected tab's icon sits in a glowing circle that slides between tabs. */
-function TabFace({ on, label, children }: { on: boolean; label: string; children: ReactNode }) {
+/** A dock tab's icon; the selected tab's icon sits in a glowing circle that slides between tabs. */
+function TabFace({ on, children }: { on: boolean; children: ReactNode }) {
   return (
-    <>
-      <span className="relative grid h-8 w-8 place-items-center">
-        {on && (
-          <motion.span
-            layoutId="dock-active"
-            transition={spring}
-            className="absolute inset-0 rounded-full bg-[color:var(--signal)]/15 shadow-[inset_0_1px_0_oklch(1_0_0/0.18),0_0_16px_-4px_var(--signal)] ring-1 ring-[color:var(--signal)]/50"
-          />
-        )}
-        {children}
-      </span>
-      <span
-        className={`relative text-[10px] font-medium leading-none tracking-[0.03em] transition-colors max-[359px]:text-[9.5px] max-[359px]:tracking-normal duration-300 ${
-          on ? "text-foreground" : "text-foreground/65"
-        }`}
-      >
-        {label}
-      </span>
-    </>
+    <span className="relative grid h-10 w-10 place-items-center">
+      {on && (
+        <motion.span
+          layoutId="dock-active"
+          transition={spring}
+          className="absolute inset-0 rounded-full bg-[color:var(--signal)]/15 shadow-[inset_0_1px_0_oklch(1_0_0/0.18),0_0_16px_-4px_var(--signal)] ring-1 ring-[color:var(--signal)]/50"
+        />
+      )}
+      {children}
+    </span>
   );
 }
 
 /**
- * Mobile navigation in thumb reach: one glass dock with the sections (the one being read lit
- * up), the guide and the main action.
+ * Mobile navigation in thumb reach: one slim glass dock of icons for the sections (the one
+ * being read lit up) and the guide, then the main action. Each icon is named for screen
+ * readers and long-press tooltips.
  */
 function Dock({ assistant }: { assistant: Assistant }) {
   const section = useActiveSection();
@@ -243,12 +234,12 @@ function Dock({ assistant }: { assistant: Assistant }) {
       animate={{ y: 0, opacity: 1 }}
       transition={{ ...spring, delay: 0.5 }}
       aria-label="Sections"
-      className="glass-dock fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+0.625rem)] z-50 mx-auto flex h-[clamp(3.375rem,15vw,3.75rem)] max-w-md items-center rounded-full p-1 md:hidden"
+      className="glass-dock fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+0.625rem)] z-50 mx-auto flex h-12 max-w-md items-center rounded-full p-1 md:hidden"
     >
       {/* red thread along the top edge */}
       <span className="pointer-events-none absolute inset-x-10 -top-px h-px bg-gradient-to-r from-transparent via-[color:var(--signal)]/80 to-transparent" />
 
-      {SECTIONS.map(({ id, short, icon: Icon }) => {
+      {SECTIONS.map(({ id, label, icon: Icon }) => {
         const on = active === id;
         return (
           <a
@@ -256,11 +247,13 @@ function Dock({ assistant }: { assistant: Assistant }) {
             href={`#${id}`}
             onClick={() => setOpen(false)}
             aria-current={on ? "location" : undefined}
+            aria-label={label}
+            title={label}
             className={TAB}
           >
-            <TabFace on={on} label={short}>
+            <TabFace on={on}>
               <Icon
-                className={`relative h-[17px] w-[17px] transition-colors duration-300 ${
+                className={`relative h-[19px] w-[19px] transition-colors duration-300 ${
                   on ? "text-[color:var(--signal)]" : "text-foreground/70"
                 }`}
               />
@@ -275,14 +268,15 @@ function Dock({ assistant }: { assistant: Assistant }) {
         onPointerDown={preloadPanel}
         aria-expanded={open}
         aria-label={open ? "Close Verito Guide" : "Ask Verito Guide"}
+        title="Ask Verito Guide"
         className={TAB}
       >
-        <TabFace on={open} label="Ask">
-          <AssistantGlyph state={glyph} className="relative h-[22px] w-[22px]" />
+        <TabFace on={open}>
+          <AssistantGlyph state={glyph} className="relative h-[24px] w-[24px]" />
         </TabFace>
       </button>
 
-      <span className="mx-1.5 h-8 w-px shrink-0 bg-gradient-to-b from-transparent via-white/15 to-transparent" />
+      <span className="mx-1.5 h-7 w-px shrink-0 bg-gradient-to-b from-transparent via-white/15 to-transparent" />
 
       <Link
         to="/app"

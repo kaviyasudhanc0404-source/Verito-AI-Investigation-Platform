@@ -438,7 +438,7 @@ function FindingCard({
                   </div>
                   <p className="mt-1 text-foreground/85">{finding.challenge.alternative}</p>
                   {(finding.challenge.would_confirm || finding.challenge.would_refute) && (
-                    <dl className="mt-2 grid gap-2 text-xs sm:grid-cols-2">
+                    <dl className="mt-2 grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
                       {finding.challenge.would_confirm && (
                         <div>
                           <dt className="text-foreground/45">Confirms the concern</dt>
@@ -874,7 +874,7 @@ export function ReportView({
           {/* 3. Hypotheses */}
           {report.hypotheses && report.hypotheses.length > 0 && (
             <Section glyph="planner" title="Hypotheses tested">
-              <div className="grid gap-3 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 {report.hypotheses.map((h) => {
                   const v = VERDICT[h.verdict] ?? VERDICT.inconclusive;
                   const Icon = v.icon;
@@ -922,7 +922,7 @@ export function ReportView({
           {/* 4. People */}
           {report.people.length > 0 && (
             <Section glyph="subject" title="People of interest">
-              <div className="grid gap-3 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 {(people.length ? people : report.people.slice(0, 4)).map((person) => (
                   <div
                     key={person.name}
@@ -984,7 +984,7 @@ export function ReportView({
               />
               <div className="space-y-4">
                 {groupByDate(shownEvents).map((group) => (
-                  <div key={group.date} className="grid gap-2 sm:grid-cols-[120px_1fr]">
+                  <div key={group.date} className="grid grid-cols-1 gap-2 sm:grid-cols-[120px_1fr]">
                     <div className="font-mono text-[11px] tracking-widest text-[color:var(--uv)] sm:pt-0.5">
                       {group.date}
                     </div>
@@ -1037,7 +1037,7 @@ export function ReportView({
 
           {/* 7. Actions and questions */}
           {(actions.length > 0 || report.open_questions.length > 0) && (
-            <div className="grid gap-5 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
               {actions.length > 0 && (
                 <Section glyph="validator" title="Recommended actions">
                   <Bullets items={actions} ordered />
@@ -1057,7 +1057,7 @@ export function ReportView({
               <div className="space-y-2">
                 {Object.values(report.executive_summary).some((v) => v.length) && (
                   <Fold title="What the records establish, suggest and leave open">
-                    <div className="grid gap-3 md:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                       {(
                         [
                           ["establishes", "Established by the records"],
@@ -1087,7 +1087,10 @@ export function ReportView({
                   <Fold title="Checks performed">
                     <ul className="divide-y divide-white/5 text-sm">
                       {report.reconciliation.map((row, i) => (
-                        <li key={i} className="grid gap-1 py-2 sm:grid-cols-[200px_1fr]">
+                        <li
+                          key={i}
+                          className="grid grid-cols-1 gap-1 py-2 sm:grid-cols-[200px_1fr]"
+                        >
                           <span className="text-xs font-medium text-foreground/55">
                             {row.check}
                           </span>

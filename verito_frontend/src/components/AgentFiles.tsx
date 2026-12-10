@@ -184,7 +184,7 @@ export function AgentFiles() {
                 </div>
               </div>
 
-              <dl className="mt-7 grid gap-x-5 font-mono text-[12.5px] leading-snug sm:grid-cols-[128px_1fr]">
+              <dl className="mt-7 grid grid-cols-1 gap-x-5 font-mono text-[12.5px] leading-snug sm:grid-cols-[128px_1fr]">
                 {fields.map(([label, value]) => (
                   <div key={label} className="contents">
                     <dt className="pt-3 text-[10px] uppercase tracking-[0.2em] opacity-50 sm:pb-2.5">

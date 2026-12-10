@@ -117,7 +117,7 @@ export function Features() {
           </h2>
         </div>
 
-        <div className="mt-12 grid gap-4 md:grid-cols-6">
+        <div className="mt-12 grid grid-cols-1 gap-4 md:grid-cols-6">
           <Cell
             index={0}
             className="md:col-span-4 md:row-span-2"

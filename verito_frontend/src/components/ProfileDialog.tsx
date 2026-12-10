@@ -263,7 +263,7 @@ function Particulars({ profile, onSaved }: EditorProps) {
         </dl>
       ) : (
         <form onSubmit={save} className={`${GROUP} space-y-4 p-4`}>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field
               label="Full name"
               autoComplete="name"
@@ -433,7 +433,7 @@ function Password({ profile, onSaved }: EditorProps) {
                       Identity verified
                     </span>
                   )}
-                  <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <PasswordField
                       label="New password"
                       autoComplete="new-password"
