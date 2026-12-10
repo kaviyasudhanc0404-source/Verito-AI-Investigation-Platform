@@ -21,6 +21,8 @@ from pathlib import Path
 from app.emails import brevo, templates
 
 TIMEOUT = 30  # seconds per request
+# The backend sits behind Cloudflare, which refuses Python's default "Python-urllib" agent (error 1010).
+USER_AGENT = "Verito-maintenance/1.0"
 
 
 def load_local_env() -> None:
@@ -44,7 +46,7 @@ def request_json(method: str, url: str, *, headers: dict | None = None, body: di
     """A JSON request; failures raise RuntimeError with no credentials in the message."""
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(url, data=data, method=method, headers={
-        "Accept": "application/json", **({"Content-Type": "application/json"} if data else {}), **(headers or {})})
+        "Accept": "application/json", "User-Agent": USER_AGENT, **({"Content-Type": "application/json"} if data else {}), **(headers or {})})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as res:
             raw = res.read()
