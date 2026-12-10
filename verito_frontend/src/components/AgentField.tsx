@@ -65,6 +65,7 @@ export function AgentField({ intensity = 1 }: { intensity?: number }) {
         phase: Math.random() * Math.PI * 2,
       }));
       agents = nodes.flatMap((n, i) => (n.agent ? [i] : []));
+      pulses.length = 0; // signals in flight point at the old nodes (a resize can mean fewer)
     };
 
     const draw = (time: number) => {
