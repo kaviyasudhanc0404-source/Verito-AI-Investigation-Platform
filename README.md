@@ -41,7 +41,7 @@ argue the innocent explanation, and hand back a report where <b>every finding po
 
 > **The language model decides *what to look at*. Deterministic code does the matching, the arithmetic and the validation, so the AI cannot invent a finding.**
 
-**The proof.** On a 29-file hospital procurement case with a hidden answer key, Verito found 11 of 15 planted facts, flagged **none** of the 3 red herrings, and every one of its 64 citations opens a real file at the quoted line. [See the scorecard ↓](#exhibit-e--measured-not-claimed)
+**The proof.** On a 29-file hospital procurement benchmark with a hidden answer key, Verito found 11 of 15 planted facts, flagged **none** of the 3 red herrings, and every one of its 64 citations opens a real file at the quoted line. [See the scorecard ↓](#exhibit-e--measured-not-claimed)
 
 ---
 
@@ -49,7 +49,7 @@ argue the innocent explanation, and hand back a report where <b>every finding po
 
 <img src="docs/screenshots/agent-board-live.jpg" alt="The live agent board: nine of ten agents filed while the Evidence Researcher tests hypothesis H3" width="100%">
 
-<sub>A real run on the sample case. Nine agents have filed; the <b>Evidence Researcher</b> is testing hypothesis H3 live. Every step streams to the browser as it happens.</sub>
+<sub>A real run on the 29-file benchmark case. Nine agents have filed; the <b>Evidence Researcher</b> is testing hypothesis H3 live. Every step streams to the browser as it happens.</sub>
 
 ### How a case flows through the agents
 
@@ -185,14 +185,14 @@ flowchart TD
 - **Analyst review.** Mark any finding confirmed, dismissed or needs follow-up.
 - **What changed.** After a re-run, see the new, removed and changed findings, and the hypothesis verdicts that flipped.
 - **Activity log.** Records who uploaded files, ran the agents, approved the plan, and reviewed, exported or shared the report, and when.
-- **One-click sample case.** Opens a finished 29-file investigation without using any of your quota.
+- **One-click demo case.** Opens a finished 12-file vendor payment-fraud investigation without using any of your quota.
 - **Verito Guide.** A home-page assistant that explains the product. It never sees any case.
 
 ---
 
 ## Exhibit E · Measured, not claimed
 
-An **Accuracy Scorecard** ([`scripts/eval_report.py`](verito_backend/scripts/eval_report.py)) scores any finished report against an answer key. The sample case is a fictional 29-file hospital procurement fraud with **15 planted facts** and **3 red herrings**.
+An **Accuracy Scorecard** ([`scripts/eval_report.py`](verito_backend/scripts/eval_report.py)) scores any finished report against an answer key. The benchmark is a fictional 29-file hospital procurement fraud with **15 planted facts** and **3 red herrings**.
 
 | Metric | First pipeline | Agentic orchestrator (v2) |
 |---|:-:|:-:|
@@ -209,6 +209,8 @@ An **Accuracy Scorecard** ([`scripts/eval_report.py`](verito_backend/scripts/eva
 <sub>¹ After two rule fixes the scorecard itself exposed, each now covered by a regression test.</sub>
 
 Full fact-by-fact results, including the 4 misses, are in [`latest.md`](verito_backend/evals/results/latest.md).
+
+**The demo case** (12 files, vendor payment fraud) is scored the same way: **11 / 13** facts found, **0 / 4** red herrings flagged and **25 / 25** citations valid. The run took about 6 minutes and about 40k tokens. Results are in [`demo_case.md`](verito_backend/evals/results/demo_case.md).
 
 ---
 
@@ -301,7 +303,7 @@ flowchart LR
 
 ## Exhibit H · Run it yourself
 
-**Try it live:** [verito-ai-investigation-platform.vercel.app](https://verito-ai-investigation-platform.vercel.app). Create a free account, then choose **Open the demo** to explore the finished sample case. It needs no files and uses none of your daily runs.
+**Try it live:** [verito-ai-investigation-platform.vercel.app](https://verito-ai-investigation-platform.vercel.app). Create a free account, then choose **Open the demo** to explore a finished vendor payment-fraud case. It needs no files and uses none of your daily runs.
 
 **Run it locally** (Python 3.12, Node 22):
 
@@ -341,7 +343,7 @@ verito_backend/
     parsers/         PDF, Office, CSV, email, JSON, XML, ZIP, image and audio readers
     api/             auth · investigations · evidence · reports · shares · chat · usage
     emails/          branded email templates and Brevo delivery
-  evals/             answer key and scorecard results for the sample case
+  evals/             answer keys and scorecard results (benchmark + demo case)
   scripts/           scorecard, smoke run, backup, keep-alive, storage check
   tests/             223 offline tests
 verito_frontend/
@@ -370,7 +372,7 @@ verito_frontend/
 | POST · GET · DELETE | `/reports/{id}/shares` | create, list and revoke read-only links |
 | GET | `/shared/{token}` | a shared report, no sign-in needed |
 | GET | `/investigations/{id}/activity` | the audit trail |
-| POST | `/investigations/sample` | open the one-click sample case |
+| POST | `/investigations/sample` | open the one-click demo case |
 | GET | `/usage` | runs, questions and storage left |
 | GET | `/health` | liveness and configuration summary |
 
@@ -379,6 +381,6 @@ verito_frontend/
 ---
 
 <div align="center">
-<sub>All people, companies and records in the sample case are fictional.<br>
+<sub>All people, companies and records in the benchmark and demo cases are fictional.<br>
 <b>Verito</b> · Connect clues. Reconstruct events. Reveal the truth.</sub>
 </div>

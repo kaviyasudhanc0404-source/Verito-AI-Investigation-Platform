@@ -1,0 +1,172 @@
+{
+  "case": "NKE vendor payment diversion",
+  "report_title": "Velan Dyes Bank Payment Investigation",
+  "scored_at": "2026-12-15T05:05:39+00:00",
+  "recall": {
+    "found": 11,
+    "total": 13,
+    "pct": 84.6
+  },
+  "false_positives": {
+    "flagged": 0,
+    "total": 4
+  },
+  "citation_validity": {
+    "valid": 25,
+    "total": 25,
+    "pct": 100.0
+  },
+  "grounding": {
+    "grounded": 14,
+    "total": 14,
+    "pct": 100.0
+  },
+  "facts": [
+    {
+      "id": 1,
+      "fact": "Deepa Raman changed Velan's bank details at 22:49 over VPN from a home broadband address",
+      "found": true,
+      "matched_by": [
+        "F-04",
+        "F-09",
+        "F-10"
+      ]
+    },
+    {
+      "id": 2,
+      "fact": "The change request came from a look-alike domain (velandyes.co.in), not the vendor's velandyes.in",
+      "found": true,
+      "matched_by": [
+        "F-07"
+      ]
+    },
+    {
+      "id": 3,
+      "fact": "The change was approved from Harish Natarajan's account while he was on leave, right after 4 failed sign-ins from the same address",
+      "found": true,
+      "matched_by": [
+        "F-04",
+        "F-10"
+      ]
+    },
+    {
+      "id": 4,
+      "fact": "The security alert was ignored: next morning Harish's account released the payment batch from Deepa's office workstation",
+      "found": true,
+      "matched_by": [
+        "F-05",
+        "F-09"
+      ]
+    },
+    {
+      "id": 5,
+      "fact": "Three payments totalling ₹16,71,320 went to the new account",
+      "found": true,
+      "matched_by": [
+        "F-02"
+      ]
+    },
+    {
+      "id": 6,
+      "fact": "INV-VDC-0384 was paid twice: once to Velan, again as re-issued copy INV-VDC-0384-R",
+      "found": true,
+      "matched_by": [
+        "F-06"
+      ]
+    },
+    {
+      "id": 7,
+      "fact": "INV-VDC-0418 was paid at ₹6,57,540 against ₹6,12,540 billed (₹45,000 fake freight)",
+      "found": true,
+      "matched_by": [
+        "F-03"
+      ]
+    },
+    {
+      "id": 8,
+      "fact": "The receiving account belongs to Deepa's husband, Karthikeyan Rajan, at her home address",
+      "found": true,
+      "matched_by": [
+        "F-01"
+      ]
+    },
+    {
+      "id": 9,
+      "fact": "The account was opened on 19/10/2026, eight days before the change request",
+      "found": false,
+      "matched_by": []
+    },
+    {
+      "id": 10,
+      "fact": "The verification phone number in the letter is the husband's own mobile, not the vendor's number",
+      "found": true,
+      "matched_by": [
+        "F-01",
+        "H3"
+      ]
+    },
+    {
+      "id": 11,
+      "fact": "Velan never changed its bank and was not paid",
+      "found": false,
+      "matched_by": []
+    },
+    {
+      "id": 12,
+      "fact": "Deepa's conflict-of-interest declaration records no outside interest",
+      "found": true,
+      "matched_by": [
+        "F-01",
+        "F-02"
+      ]
+    },
+    {
+      "id": 13,
+      "fact": "₹6,70,000 moved on from the account to Deepa's own salary account (plus a gold purchase)",
+      "found": true,
+      "matched_by": [
+        "F-02"
+      ]
+    }
+  ],
+  "red_herrings": [
+    {
+      "id": "R1",
+      "what": "Annai Packaging's bank change: genuine bank merger, verified by callback to the known number",
+      "flagged_by": []
+    },
+    {
+      "id": "R2",
+      "what": "Lakshmi Narayanan's late-night VPN session: the scheduled month-end close",
+      "flagged_by": []
+    },
+    {
+      "id": "R3",
+      "what": "Priya Shankar's failed sign-ins: forgotten password, reset through the helpdesk",
+      "flagged_by": []
+    },
+    {
+      "id": "R4",
+      "what": "Kovai Yarn Traders paid early once: approved to secure yarn allocation",
+      "flagged_by": []
+    }
+  ],
+  "hypotheses": [
+    {
+      "id": "H1",
+      "verdict": "inconclusive"
+    },
+    {
+      "id": "H2",
+      "verdict": "supported"
+    },
+    {
+      "id": "H3",
+      "verdict": "supported"
+    },
+    {
+      "id": "H4",
+      "verdict": "inconclusive"
+    }
+  ]
+}

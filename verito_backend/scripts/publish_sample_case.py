@@ -4,7 +4,7 @@ scripts/publish_sample_case.py
 Publish a finished case as the one-click sample case ("Try a sample case" in the app).
 
     cd verito_backend
-    python -m scripts.publish_sample_case <investigation_id> [--title "Sample · Hospital procurement review"]
+    python -m scripts.publish_sample_case <investigation_id> [--title "Sample case · Vendor payment fraud"]
 
 Copies the case — original files into the configured storage, report, agent results, run
 history and indexed chunks — into a template owned by no user, removes the previous
@@ -48,6 +48,6 @@ if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("investigation_id")
-    parser.add_argument("--title", default="Sample case · Hospital procurement review")
+    parser.add_argument("--title", default="Sample case · Vendor payment fraud")
     args = parser.parse_args()
     asyncio.run(main(args.investigation_id, args.title))

@@ -422,8 +422,8 @@ export function NewCase({
                 </>
               }
             >
-              See a finished hospital investigation — its evidence, the agents’ work and the full
-              report. It’s free and doesn’t use any of your daily runs.
+              See a finished vendor payment-fraud investigation — its evidence, the agents’ work and
+              the full report. It’s free and doesn’t use any of your daily runs.
             </CoachMark>
 
             <div
@@ -442,7 +442,7 @@ export function NewCase({
                   </span>
                 </div>
                 <p className="mt-0.5 line-clamp-2 text-[12px] leading-snug text-foreground/55 sm:text-[12.5px]">
-                  Explore a finished hospital investigation
+                  Explore a finished payment-fraud investigation
                   <span className="max-sm:hidden"> with its full report</span>.
                 </p>
               </div>

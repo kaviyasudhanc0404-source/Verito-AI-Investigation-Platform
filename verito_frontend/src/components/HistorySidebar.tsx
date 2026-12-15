@@ -339,7 +339,7 @@ export function HistorySidebar({
           <button
             onClick={() => void demo.open()}
             disabled={demo.opening}
-            title="Demo case · Hospital investigation"
+            title="Demo case · Vendor payment fraud"
             aria-label="Open the demo case"
             className="relative grid h-10 w-10 place-items-center rounded-xl border border-white/[0.07] text-[color:var(--uv)] transition hover:border-[color:var(--uv)]/40 hover:bg-[color:var(--uv)]/10 disabled:opacity-60"
           >
@@ -831,9 +831,7 @@ function DemoCaseItem({ sample, onRemove }: { sample: SampleCase; onRemove: () =
               <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-[color:var(--uv)] ring-2 ring-[color:var(--popover)]" />
             </span>
             <span className="min-w-0 flex-1 pr-7">
-              <span className="line-clamp-1 text-[13.5px] leading-snug">
-                Hospital investigation
-              </span>
+              <span className="line-clamp-1 text-[13.5px] leading-snug">Vendor payment fraud</span>
               <span className="mt-0.5 flex items-center gap-1.5 text-[11px] leading-tight">
                 <span className="text-[color:var(--uv)]">
                   {sample.opening ? "Opening…" : "Demo"}

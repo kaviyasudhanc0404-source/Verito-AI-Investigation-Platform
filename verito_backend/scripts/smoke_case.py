@@ -4,11 +4,13 @@ scripts/smoke_case.py
 End-to-end smoke test: create a case, upload a folder of evidence through the real
 storage layer, run the orchestrator with the live LLM / vision / vector services,
 print the orchestrator's decisions, and score the report with the Accuracy Scorecard.
+The case title, the brief and the answer key come from the key file.
 
     cd verito_backend
-    python -m scripts.smoke_case ../CASE_FILES --keep
-    python -m scripts.smoke_case ../CASE_FILES --email you@example.com --out evals/results/latest.md
+    python -m scripts.smoke_case <case folder> --key evals/nke_payment_diversion_case.json --keep
+    python -m scripts.smoke_case <case folder> --key evals/tmh_procurement_case.json --out evals/results/latest.md
 
+  --key     answer key (JSON with name, case_title, brief, facts, red_herrings)
   --keep    keep the case so it can be opened in the app (default: delete it afterwards)
   --email   owner account (default: the oldest user)
 """
@@ -31,11 +33,9 @@ from app.utils.file_detector import is_supported
 from app.workflows.pipeline import run_investigation_pipeline
 from scripts.eval_report import BACKEND, markdown, score
 
-_PROMPT = ("Review the Central Supply purchases from Sri Lakshmi Surgicals & Distributors: were goods paid for "
-           "but not delivered, who raised and approved the orders, and is anyone connected to the vendor?")
-
-
-async def main(folder: Path, email: str | None, keep: bool, out: Path | None) -> None:
+async def main(folder: Path, key_path: Path, email: str | None, keep: bool, out: Path | None) -> None:
+    key = json.loads(key_path.read_text(encoding="utf-8"))
+    title, brief = f"[Smoke test] {key['case_title']}", key["brief"]
     await connect()
     await ensure_indexes()
     try:
@@ -43,7 +43,7 @@ async def main(folder: Path, email: str | None, keep: bool, out: Path | None) ->
         user = await (users.find_one({"email": email}) if email else users.find_one(sort=[("created_at", 1)]))
         if not user:
             raise SystemExit("No user found — sign up in the app first, or pass --email.")
-        inv = await investigation_service.create_investigation(user["_id"], "[Smoke test] Central Supply review", _PROMPT)
+        inv = await investigation_service.create_investigation(user["_id"], title, brief)
         print(f"Case {inv['_id']} for user {user['_id']}")
         files = [p for p in sorted(folder.iterdir()) if p.is_file() and is_supported(p.name)]
         for path in files:
@@ -65,12 +65,11 @@ async def main(folder: Path, email: str | None, keep: bool, out: Path | None) ->
                 print(f"{stamp}  budget: {payload.get('used', 0):,} / {payload.get('limit', 0):,} tokens "
                       f"({payload.get('cached', 0)} cached)")
 
-        status = await run_investigation_pipeline(inv["_id"], user["_id"], _PROMPT, emit)
+        status = await run_investigation_pipeline(inv["_id"], user["_id"], brief, emit)
         print(f"\nRun finished: {status} in {time.perf_counter() - started:.0f}s")
         report = await get_report(inv["_id"])
         if report:
             report.pop("_id", None)
-            key = json.loads((BACKEND / "evals" / "tmh_procurement_case.json").read_text(encoding="utf-8"))
             result = score(report, key)
             text = markdown(result)
             print("\n" + text)
@@ -83,7 +82,7 @@ async def main(folder: Path, email: str | None, keep: bool, out: Path | None) ->
             await investigation_service.delete_investigation(inv["_id"], user["_id"])
             print("Smoke-test case deleted (use --keep to keep it).")
         else:
-            print(f"Kept: open the app and select “[Smoke test] Central Supply review” ({inv['_id']}).")
+            print(f"Kept: open the app and select “{title}” ({inv['_id']}).")
     finally:
         await disconnect()
 
@@ -92,8 +91,9 @@ if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("folder", type=Path)
+    parser.add_argument("--key", type=Path, default=BACKEND / "evals" / "nke_payment_diversion_case.json")
     parser.add_argument("--email")
     parser.add_argument("--keep", action="store_true")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
-    asyncio.run(main(args.folder, args.email, args.keep, args.out))
+    asyncio.run(main(args.folder, args.key, args.email, args.keep, args.out))

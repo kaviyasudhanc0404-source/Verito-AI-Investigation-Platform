@@ -229,7 +229,7 @@ def welcome(name: str, app_url: str) -> Email:
                ("Watch the board fill", "The agents pin their work to a live case board as they go."),
                ("Defend the report", "Each finding carries its excerpts, its confidence and the innocent explanation tested.")],
         button=_Button("Open your first case", app_url),
-        note=("No files handy?", "Open the demo case from the new-case page: a finished hospital investigation, free to explore."),
+        note=("No files handy?", "Open the demo case from the new-case page: a finished vendor payment-fraud investigation, free to explore."),
         footer=_ACCOUNT_FOOTER,
     )
 

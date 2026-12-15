@@ -1,0 +1,40 @@
+{
+  "name": "NKE vendor payment diversion",
+  "description": "Ground truth for the fictional Nila Knitwear Exports demo case (12 files). A fact counts as found when a reported finding, or a hypothesis the agents marked supported, matches ANY of its alternatives (an alternative matches when ALL its terms appear, case-insensitive). Red herrings count as false positives when a high- or medium-severity finding names them.",
+  "case_title": "Velan Dyes payment diversion",
+  "brief": "Velan Dyes & Chemicals says it was never paid for invoices our books show as paid to its new bank account. Was the change of its bank details genuine, how much went to the new account, who controls that account, and was any employee involved?",
+  "facts": [
+    {"id": 1, "fact": "Deepa Raman changed Velan's bank details at 22:49 over VPN from a home broadband address",
+     "any": [["update_vendor_bank"], ["bank", "22:49"], ["bank details", "deepa"], ["49.207.65.118"], ["bank", "change", "night"]]},
+    {"id": 2, "fact": "The change request came from a look-alike domain (velandyes.co.in), not the vendor's velandyes.in",
+     "any": [["co.in"], ["look-alike"], ["lookalike"], ["spoofed"], ["impersonat"]]},
+    {"id": 3, "fact": "The change was approved from Harish Natarajan's account while he was on leave, right after 4 failed sign-ins from the same address",
+     "any": [["failed", "harish"], ["on leave", "approv"], ["leave", "harish"], ["maker", "checker"]]},
+    {"id": 4, "fact": "The security alert was ignored: next morning Harish's account released the payment batch from Deepa's office workstation",
+     "any": [["alert", "release"], ["10.20.1.44"], ["fin-ws-07"], ["after", "alert"]]},
+    {"id": 5, "fact": "Three payments totalling ₹16,71,320 went to the new account",
+     "any": [["16,71,320"], ["three payments"], ["3 payments"]]},
+    {"id": 6, "fact": "INV-VDC-0384 was paid twice: once to Velan, again as re-issued copy INV-VDC-0384-R",
+     "any": [["0384-r"], ["paid twice"], ["duplicate", "0384"]]},
+    {"id": 7, "fact": "INV-VDC-0418 was paid at ₹6,57,540 against ₹6,12,540 billed (₹45,000 fake freight)",
+     "any": [["45,000"], ["6,57,540", "6,12,540"], ["657540", "6,12,540"], ["0418", "6,12,540"], ["0418", "inflat"]]},
+    {"id": 8, "fact": "The receiving account belongs to Deepa's husband, Karthikeyan Rajan, at her home address",
+     "any": [["karthikeyan", "spouse"], ["karthikeyan", "husband"], ["deepa", "proprietor"], ["home address"], ["kamaraj nagar"]]},
+    {"id": 9, "fact": "The account was opened on 19/10/2026, eight days before the change request",
+     "any": [["19/10/2026"], ["19 oct"], ["opened", "days before"], ["newly opened"], ["eight days"], ["8 days"]]},
+    {"id": 10, "fact": "The verification phone number in the letter is the husband's own mobile, not the vendor's number",
+     "any": [["98427"], ["callback", "letter"], ["number", "request itself"], ["vendor master", "phone"]]},
+    {"id": 11, "fact": "Velan never changed its bank and was not paid",
+     "any": [["never changed"], ["not changed"], ["have not changed"], ["not received"], ["not genuine"]]},
+    {"id": 12, "fact": "Deepa's conflict-of-interest declaration records no outside interest",
+     "any": [["declaration"], ["undisclosed"], ["did not declare"], ["not declared"]]},
+    {"id": 13, "fact": "₹6,70,000 moved on from the account to Deepa's own salary account (plus a gold purchase)",
+     "any": [["040902000144077"], ["6,70,000"], ["onward"], ["gold"], ["to deepa raman"]]}
+  ],
+  "red_herrings": [
+    {"id": "R1", "what": "Annai Packaging's bank change: genuine bank merger, verified by callback to the known number", "names": ["annai"]},
+    {"id": "R2", "what": "Lakshmi Narayanan's late-night VPN session: the scheduled month-end close", "names": ["lakshmi"]},
+    {"id": "R3", "what": "Priya Shankar's failed sign-ins: forgotten password, reset through the helpdesk", "names": ["priya"]},
+    {"id": "R4", "what": "Kovai Yarn Traders paid early once: approved to secure yarn allocation", "names": ["kovai"]}
+  ]
+}
